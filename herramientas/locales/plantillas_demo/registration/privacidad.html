@@ -1,0 +1,43 @@
+{% extends 'registration/base_publica.html' %}
+{% block titulo %}Privacidad - AgroKODIT{% endblock %}
+{% block contenido %}
+<header class="mt-4 mb-4">
+    <span class="small text-body-secondary"><i class="bi bi-display me-1" aria-hidden="true"></i>Entorno de demostración</span>
+    <h1 class="h4 mt-2 mb-2">Política de privacidad</h1>
+    <p class="small text-body-secondary mb-0">Datos ficticios, exclusivamente para pruebas. No introduzcas datos personales reales.</p>
+</header>
+{% if not politica_revisada %}
+<p class="small border-start ps-3" role="status">Documento pendiente de completar y revisar por la entidad responsable. El autorregistro permanece deshabilitado hasta configurar el responsable, su contacto y la revisión de esta política.</p>
+{% endif %}
+<section class="border-top pt-3 mb-4" aria-labelledby="demoResponsable">
+    <h2 id="demoResponsable" class="h6">Responsable y consultas</h2>
+    <p class="small mb-0">Responsable ficticio: {{ responsable|default:"Responsable pendiente de definir" }}. Contacto de demostración (no operativo): {{ contacto|default:"Canal pendiente de definir" }}.</p>
+</section>
+<section class="mb-4" aria-labelledby="demoFinalidad">
+    <h2 id="demoFinalidad" class="h6">Datos y finalidad</h2>
+    <p class="small">El registro solicita el RUT, nombre, apellidos y contraseña para crear una cuenta individual vinculada a una invitación.
+    La contraseña se guarda mediante el sistema de hash de Django; el código de invitación se conserva como huella, no como texto legible.
+    El registro no asigna cuarteles ni cuadrillas.</p>
+    <p class="small mb-0">Durante el uso autorizado del sistema se conservan asignaciones, QR permanente, entregas, fechas, cantidades, unidades, tarifas aplicadas
+    y registros de producción y reparto para gestionar y revisar la actividad y sus pagos.</p>
+</section>
+<section class="mb-4" aria-labelledby="demoAcceso">
+    <h2 id="demoAcceso" class="h6">Acceso y dispositivos</h2>
+    <p class="small mb-0">El acceso está limitado por rol y asignaciones. Administración y Recursos Humanos gestionan cuentas;
+    planilleras y jefes consultan la información autorizada para sus funciones.
+    El QR contiene solo un identificador aleatorio. Las jornadas offline guardan datos mínimos autorizados y entregas pendientes en el dispositivo;
+    los pendientes se conservan hasta recibir confirmación del servidor. Utiliza un dispositivo protegido y cierra tu sesión al terminar.</p>
+</section>
+<section class="mb-4" aria-labelledby="demoConservacion">
+    <h2 id="demoConservacion" class="h6">Conservación y correcciones</h2>
+    <p class="small mb-0">Desactivar una cuenta no elimina su producción ni sus datos históricos. Las invitaciones tienen caducidad y un solo uso.
+    Antes del uso con datos reales deberá habilitarse un contacto operativo para estas solicitudes.
+    Los plazos de conservación y las obligaciones que justifiquen mantener cada dato deben ser definidos por el responsable antes del uso con personas reales.</p>
+</section>
+<section class="border-top pt-3" aria-labelledby="demoAlcance">
+    <h2 id="demoAlcance" class="h6">Alcance de este documento</h2>
+    <p class="small text-body-secondary mb-0">Este aviso describe el funcionamiento del sistema y no acredita cumplimiento legal.
+    Antes de utilizar datos reales, el responsable debe revisar finalidades, bases de tratamiento, plazos, proveedores y el procedimiento de atención de solicitudes.
+    La lectura de esta política no autoriza usos ajenos a esas finalidades.</p>
+</section>
+{% endblock %}

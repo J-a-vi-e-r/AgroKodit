@@ -1,0 +1,105 @@
+/* A2 claro/A oscuro: solo el Historial, sin cambiar el tema global. */
+#historialTemporero {
+    --hist-fondo: #e4ecdf; --hist-panel: #fffef8; --hist-texto: #223126;
+    --hist-secundario: #3f5546; --hist-borde: #afc1a8; --hist-acento: #145735;
+    --hist-seleccion: #d5e4cf; --hist-contraste: #fffef8; --hist-foco: #72511f;
+    --hist-confirmada: #39754d; --hist-provisional: #729365;
+    --app-texto: var(--hist-texto); --app-secundario: var(--hist-secundario); --app-acento: var(--hist-acento);
+    --app-fondo: var(--hist-fondo); --app-borde: var(--hist-borde);
+    padding: 24px; border-radius: 22px; background: var(--hist-fondo); color: var(--hist-texto);
+}
+[data-bs-theme="dark"] #historialTemporero {
+    --hist-fondo: #11231b; --hist-panel: #1c3025; --hist-texto: #eff5eb;
+    --hist-secundario: #b8c9b5; --hist-borde: #425943; --hist-acento: #b7d2aa;
+    --hist-seleccion: #314d36; --hist-contraste: #173121; --hist-foco: #e7bd76;
+    --hist-confirmada: #9abb86; --hist-provisional: #769361;
+}
+#historialTemporero .historial-distribucion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+#historialTemporero #contenedorCalendarioHistorial { position: static; min-width: 0; }
+#historialTemporero #contenedorGraficoHistorial { min-width: 0; }
+#historialTemporero #contenedorDetalleHistorial { margin-top: 20px; min-width: 0; }
+#historialTemporero .card, #historialTemporero .historial-grafico { border: 1px solid var(--hist-borde) !important; border-radius: 18px; background: var(--hist-panel) !important; color: var(--hist-texto); box-shadow: 0 3px 12px #24462e0d, 0 1px 2px #24462e0a !important; }
+#historialTemporero .card .card-body { padding: 20px !important; }
+#historialTemporero .text-muted, #historialTemporero .historial-ayuda { color: var(--hist-secundario) !important; }
+#historialTemporero .text-success { color: var(--hist-acento) !important; }
+#historialTemporero h1, #historialTemporero h2 { font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
+#historialTemporero :is(a, button):focus-visible { outline: 3px solid var(--hist-foco); outline-offset: 3px; }
+#historialTemporero .calendario-historial { margin: 0 !important; max-width: none; }
+#historialTemporero .cabecera-calendario { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; color: var(--hist-acento); }
+#historialTemporero .mes-calendario { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--hist-borde); border-radius: 50%; background: var(--hist-panel); color: var(--hist-acento); text-decoration: none; }
+#historialTemporero .mes-calendario:hover { background: var(--hist-seleccion); }
+#historialTemporero .mes-calendario.deshabilitado { opacity: .5; }
+#historialTemporero .tabla-calendario { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; }
+#historialTemporero .tabla-calendario th { text-align: center; color: var(--hist-secundario); font-weight: 600; font-size: .8rem; padding-bottom: 8px; }
+#historialTemporero .tabla-calendario abbr { text-decoration: none; cursor: default; }
+#historialTemporero .tabla-calendario td { padding: 0; vertical-align: top; }
+#historialTemporero .tabla-calendario tbody tr { height: 48px; }
+#historialTemporero .dia-calendario { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 44px; border: 2px solid transparent; border-radius: 10px; background: transparent; color: var(--hist-texto); text-decoration: none; transition: background-color 140ms, border-color 140ms; }
+#historialTemporero .dia-calendario:hover { background: var(--hist-seleccion); border-color: var(--hist-borde); }
+#historialTemporero .dia-calendario.con-cosecha { background: var(--hist-seleccion); color: var(--hist-acento); font-weight: 700; }
+#historialTemporero .dia-calendario.es-hoy { border-color: var(--hist-acento); }
+#historialTemporero .dia-calendario.seleccionado { background: var(--hist-acento); color: var(--hist-contraste); border-color: var(--hist-acento); }
+#historialTemporero .dia-calendario.futuro { color: var(--hist-secundario); opacity: .55; }
+#historialTemporero .numero-dia { font-size: 1rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#historialTemporero .marca-seleccion { position: absolute; top: 2px; right: 2px; font-size: .6rem; }
+#historialTemporero .etiqueta-hoy { font-size: .58rem; line-height: 1; }
+#historialTemporero .indicador-cosecha { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+#historialTemporero .leyenda-calendario { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; color: var(--hist-secundario); font-size: .76rem; }
+#historialTemporero .leyenda-calendario > span { display: inline-flex; align-items: center; gap: 5px; }
+#historialTemporero .leyenda-calendario a { color: var(--hist-acento); padding-block: 8px; }
+#historialTemporero .historial-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; color: var(--hist-secundario); }
+#historialTemporero .historial-estado.con-error { color: var(--bs-danger-text-emphasis, #a52d35); }
+#historialTemporero .historial-carga { color: var(--hist-acento); }
+#historialTemporero .historial-carga[hidden], #historialTemporero #reintentarHistorial[hidden] { display: none; }
+#historialTemporero .historial-detalle-oculto { visibility: hidden; }
+#historialTemporero .solicitado { outline: 2px dashed var(--hist-acento); outline-offset: 1px; }
+#historialTemporero #resumenHistorial { scroll-margin-top: 90px; }
+#historialTemporero .historial-grafico { padding: 20px; height: 100%; display: flex; flex-direction: column; }
+#historialTemporero .historial-grafico-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#historialTemporero .historial-grafico-cabecera h2 { font-size: 1.2rem; margin: 0; }
+#historialTemporero .historial-grafico-cabecera > span { color: var(--hist-secundario); font-size: .76rem; font-weight: 600; }
+#historialTemporero .historial-ayuda { font-size: .78rem; line-height: 1.5; margin: 10px 0 0; }
+#historialTemporero .historial-grafico figure { margin: 22px 0 16px; }
+#historialTemporero .historial-zona-grafico { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 6px; }
+#historialTemporero .historial-escala { height: 170px; display: flex; flex-direction: column; justify-content: space-between; font-size: .65rem; font-weight: 600; color: var(--hist-secundario); }
+#historialTemporero .historial-barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+#historialTemporero .historial-barra { display: grid; grid-template-rows: 170px 25px 20px; min-width: 0; text-decoration: none; border-radius: 7px; color: var(--hist-secundario); text-align: center; touch-action: manipulation; }
+#historialTemporero .historial-poste { display: flex; flex-direction: column; justify-content: end; align-items: center; position: relative; border-bottom: 1px solid var(--hist-borde); }
+#historialTemporero .historial-importe { position: absolute; bottom: 0; height: var(--alto); width: 60%; max-width: 42px; display: flex; flex-direction: column; justify-content: end; overflow: hidden; border-radius: 6px 6px 0 0; transition: height 140ms; }
+#historialTemporero .historial-segmento-confirmado { background: var(--hist-confirmada); }
+#historialTemporero .historial-segmento-provisional { background: repeating-linear-gradient(135deg, #ffffff55 0 2px, transparent 2px 5px), var(--hist-provisional); }
+#historialTemporero .historial-sin-monto { z-index: 1; padding: 2px 3px; background: var(--hist-panel); border: 1px solid var(--hist-borde); border-radius: 5px; font-size: .75rem; line-height: 1.2; }
+#historialTemporero .historial-barra.sin-actividad .historial-poste::after { content: ''; width: 12px; height: 2px; background: var(--hist-secundario); }
+#historialTemporero .historial-barra:hover .historial-poste, #historialTemporero .historial-barra:focus-visible .historial-poste { background: var(--hist-seleccion); }
+#historialTemporero .historial-barra.seleccionada .historial-rotulo-dia { background: var(--hist-acento); color: var(--hist-contraste); border-radius: 5px; }
+#historialTemporero .historial-barra.seleccionada .historial-importe { box-shadow: inset 0 0 0 2px var(--hist-texto); }
+#historialTemporero .historial-rotulo-dia { align-self: end; margin: auto auto 0; min-width: 24px; font-size: .86rem; font-weight: 700; }
+#historialTemporero .historial-rotulo-semana { align-self: end; font-size: .67rem; }
+#historialTemporero .historial-barra.no-disponible { opacity: .55; }
+#historialTemporero .historial-leyenda-grafico { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 16px; color: var(--hist-secundario); font-size: .72rem; }
+#historialTemporero .historial-leyenda-grafico span { display: inline-flex; align-items: center; gap: 5px; }
+#historialTemporero .historial-leyenda-grafico i { width: 10px; height: 10px; border-radius: 2px; }
+#historialTemporero .muestra-confirmada { background: var(--hist-confirmada); }
+#historialTemporero .muestra-provisional { background: repeating-linear-gradient(135deg, #ffffff88 0 2px, transparent 2px 4px), var(--hist-provisional); }
+#historialTemporero .historial-lectura-grafico { margin-top: auto; padding: 12px; border: 1px solid var(--hist-borde); border-radius: 10px; display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-content: center; font-size: .82rem; min-height: 86px; }
+#historialTemporero #vistaEstadoHistorial { grid-column: 1 / -1; color: var(--hist-secundario); font-size: .75rem; }
+#historialTemporero #contenedorDetalleHistorial .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 0 0 16px; }
+#historialTemporero #contenedorDetalleHistorial .row > div { width: auto; padding: 0; }
+#historialTemporero #contenedorDetalleHistorial .row > div:first-child { grid-column: auto; }
+#historialTemporero .table { --bs-table-bg: transparent; --bs-table-color: var(--hist-texto); --bs-table-border-color: var(--hist-borde); }
+@media (min-width: 992px) {
+    #historialTemporero .historial-distribucion { grid-template-columns: minmax(310px, .85fr) minmax(0, 1.15fr); gap: 20px; align-items: stretch; }
+}
+@media (max-width: 767.98px) {
+    #historialTemporero { padding: 16px 12px; border-radius: 16px; }
+    #historialTemporero .card .card-body, #historialTemporero .historial-grafico { padding: 16px 12px !important; }
+    #historialTemporero .tabla-calendario { border-spacing: 2px; }
+    #historialTemporero .tabla-calendario .semana-vacia { display: none; }
+    #historialTemporero .historial-zona-grafico { grid-template-columns: 42px minmax(0, 1fr); }
+    #historialTemporero .historial-barras { gap: 3px; }
+    #historialTemporero .historial-lectura-grafico { grid-template-columns: 1fr; }
+    #historialTemporero #vistaEstadoHistorial { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #historialTemporero *, #historialTemporero *::before, #historialTemporero *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

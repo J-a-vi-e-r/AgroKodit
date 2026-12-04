@@ -1,0 +1,40 @@
+<section id="jornadaOffline" class="jornada-compacta mb-3" aria-label="Jornada y pendientes"
+    data-publica="{{ offline_publica|yesno:'si,no' }}" data-reportes="{{ reportes_preparados|yesno:'si,no' }}" data-estado="{% url 'offline_estado' %}"
+    data-preparar="{% url 'offline_preparar' %}" data-sincronizar="{% url 'offline_sincronizar' %}" data-login="{% url 'login' %}?next={% url 'planillera' %}" data-pantalla="{% url 'offline_pantalla' %}">
+    <p id="estadoJornada" class="visually-hidden" role="status" aria-live="polite">Comprobando jornada…</p>
+    <div class="estados-jornada"><span id="conexionVisible" class="estado-jornada">Comprobando conexión</span><span id="preparacionVisible" class="estado-jornada" role="status" aria-live="polite">Preparando modo sin conexión</span></div>
+    <div class="px-3 pb-2"><button type="button" id="reintentarModoOffline" class="btn btn-sm btn-outline-success w-100" hidden>Reintentar preparación con conexión</button></div>
+    <details id="entregasPendientes" class="pendientes-compactos">
+        <summary><span><i class="bi bi-cloud-arrow-up me-2" aria-hidden="true"></i>Entregas pendientes</span><span class="contador-pendientes" id="contadorPendientes">0</span></summary>
+        <ul id="listaPendientes" class="list-group mt-2"></ul>
+        <p id="sinPendientes" class="small text-muted mb-0">No hay entregas por sincronizar.</p>
+    </details>
+    <div class="offcanvas offcanvas-end" tabindex="-1" id="menuPlanillera" aria-labelledby="tituloOpcionesJornada">
+    <div class="offcanvas-header"><h2 class="offcanvas-title h5" id="tituloOpcionesJornada">Opciones de jornada</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar opciones"></button></div>
+    <div class="offcanvas-body">
+    <details id="opcionesJornada" class="opciones-jornada">
+    <summary>Datos y pendientes <span id="revisarOpciones" class="small" hidden>· Revisar</span></summary>
+    <div class="contenido-opciones d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-success" type="button" id="sincronizarEntregas">Sincronizar pendientes</button>
+        <button class="btn btn-outline-secondary" type="button" id="respaldarPendientes" aria-describedby="avisoRespaldo">Guardar respaldo</button>
+    </div>
+    <p id="avisoRespaldo" class="small text-muted px-3 mb-2">El respaldo contiene datos de jornada. Consérvalo privado.</p>
+    <p id="avisoOtrasCuentas" class="small px-3" hidden>Hay entregas de otra cuenta. Inicia esa sesión para recuperarlas.</p>
+    <details id="recuperacionJornada" class="contenido-opciones"><summary>Recuperación y ayuda</summary>
+    <button class="btn btn-outline-secondary" type="button" id="prepararJornada">Actualizar datos</button>
+    <button id="abrirSoporteJornada" class="btn btn-link btn-sm" type="button" aria-controls="soporteJornada" aria-expanded="false">Revisar un problema</button>
+    <section id="soporteJornada" class="contenido-opciones soporte-jornada" aria-label="Información para soporte" hidden>
+        <h3 class="h6">Información para soporte</h3>
+        <p class="small text-muted">Consúltala solo si necesitas ayuda. No compartas datos de trabajadores.</p>
+        <p id="diagnosticoJornada" class="small text-muted mb-2"></p>
+        <p id="mensajeOffline" class="small mt-2 mb-0"></p>
+        <ul id="confirmacionesEntregas" class="list-group mt-2"></ul>
+        <ol id="diagnosticoSincronizacion" class="small mt-2"></ol>
+        <div id="diagnosticosPendientes"></div>
+    </section>
+    </details>
+    </details>
+    {% if user.is_authenticated %}<form action="{% url 'logout' %}" method="post" class="mt-4">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100">Cerrar sesión</button></form>{% endif %}
+    </div></div>
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090"><div id="avisoJornada" class="toast border-0" role="status" aria-live="polite"><div class="d-flex"><div id="textoAvisoJornada" class="toast-body"></div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar aviso"></button></div></div></div>
+</section>

@@ -1,0 +1,201 @@
+/* Pulido visual de Administración y RR. HH.; no afecta paneles de cosecha ni navegación. */
+/* Detalles de predios y huertos; estilos limitados a estos modales compartidos. */
+.detalle-geografico .modal-header { padding: 1.4rem; border-color: var(--app-borde); }
+.detalle-geografico .modal-body { padding: 1.4rem; }
+.detalle-geografico .modal-footer { border-color: var(--app-borde); }
+.detalle-geografico .detalle-encabezado { display: flex; align-items: flex-start; gap: .9rem; min-width: 0; }
+.detalle-geografico .detalle-encabezado > div { min-width: 0; }
+.detalle-geografico .modal-title,
+.detalle-geografico .detalle-subtitulo { overflow-wrap: anywhere; }
+.detalle-geografico .detalle-icono { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: .9rem; background: var(--app-suave); color: var(--app-acento); font-size: 1.4rem; }
+.detalle-geografico .gestion-etiqueta { margin-bottom: .25rem; }
+.detalle-geografico .detalle-subtitulo { color: var(--app-secundario); font-size: .88rem; margin-top: .4rem; }
+.detalle-geografico .detalle-resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.detalle-geografico .detalle-dato { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; min-width: 0; padding: 1rem; border: 1px solid var(--app-borde); border-radius: .9rem; background: var(--app-suave); overflow-wrap: anywhere; }
+.detalle-geografico .detalle-dato > i { color: var(--app-acento); font-size: 1.2rem; }
+.detalle-geografico .detalle-dato > span { color: var(--app-secundario); font-size: .8rem; }
+.detalle-geografico .detalle-dato strong { font-size: 1.6rem; line-height: 1.2; color: var(--app-texto); font-variant-numeric: tabular-nums; }
+.detalle-geografico .detalle-dato strong small { font-size: .85rem; font-weight: 500; }
+.detalle-geografico .detalle-dato .detalle-valor-texto { font-size: 1.15rem; }
+.detalle-geografico .detalle-sin-dato { font-size: 1rem; font-weight: 500; }
+.detalle-geografico .detalle-asociados { display: grid; gap: .65rem; }
+.detalle-geografico .detalle-asociado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; padding: .9rem 1rem; border: 1px solid var(--app-borde); border-radius: .75rem; }
+.detalle-geografico .detalle-asociado > div { min-width: 0; overflow-wrap: anywhere; }
+.detalle-geografico .detalle-asociado .detalle-subtitulo { margin: 0; }
+.detalle-geografico .detalle-vacio { display: grid; justify-items: center; gap: .6rem; padding: 1.5rem; text-align: center; color: var(--app-secundario); background: var(--app-suave); border-radius: .85rem; }
+@media (max-width: 575.98px) {
+    .detalle-geografico .modal-header { padding: 1rem; }
+    .detalle-geografico .detalle-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .detalle-geografico .detalle-dato:last-child { grid-column: 1 / -1; }
+    .detalle-geografico .detalle-dato { padding: .85rem; }
+    .detalle-geografico .detalle-icono { flex-basis: 40px; height: 40px; }
+}
+
+.gestion-pagina {
+    padding-top: .5rem;
+    padding-bottom: 2rem;
+}
+.gestion-pagina .gestion-encabezado,
+.gestion-pagina > .d-flex:first-of-type {
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.75rem !important;
+}
+.gestion-pagina h1,
+.gestion-pagina h2 {
+    letter-spacing: -.025em;
+    line-height: 1.2;
+}
+.gestion-pagina > .d-flex h2 { margin-bottom: 0; }
+.gestion-etiqueta {
+    color: var(--app-secundario);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: .45rem;
+}
+.gestion-pagina .card {
+    border-radius: 1rem;
+    overflow-wrap: anywhere;
+}
+.gestion-pagina .card.border-success:not(.border-start) { border-color: var(--app-borde) !important; }
+.gestion-pagina .card-body { padding: 1.3rem; }
+.gestion-pagina .card-title { font-size: 1.08rem; line-height: 1.4; margin-bottom: .65rem; }
+.gestion-pagina .card hr { border-color: var(--app-borde); opacity: 1; margin: 1rem 0; }
+.gestion-pagina .card-text { font-size: .9rem; line-height: 1.6; }
+.gestion-pagina .btn {
+    border-radius: .7rem;
+    font-weight: 600;
+    min-height: 44px;
+    padding: .55rem .9rem;
+}
+.gestion-pagina .btn-sm { min-height: 36px; font-size: .8rem; }
+.gestion-pagina .btn-outline-success { color: var(--app-acento); }
+.gestion-pagina .btn-outline-success:not(:disabled):not(.disabled):is(:hover, :active, :focus-visible) {
+    color: #fff;
+    background-color: #198754;
+    border-color: #198754;
+}
+.gestion-pagina .form-control,
+.gestion-pagina .form-select,
+.gestion-ui .modal .form-control,
+.gestion-ui .modal .form-select { border-radius: .65rem; }
+.gestion-ui .modal-content { border-radius: 1rem; }
+.gestion-ui .modal-title { letter-spacing: -.02em; }
+.gestion-pagina .form-label { font-size: .85rem; font-weight: 600; }
+.gestion-pagina .gestion-filtros {
+    padding: 1rem;
+    background: var(--app-superficie);
+    border: 1px solid var(--app-borde);
+    border-radius: 1rem;
+    align-items: end !important;
+}
+.gestion-filtro { flex: 1 1 12rem; min-width: 0; }
+.gestion-filtro .form-label { display: block; margin-bottom: .4rem !important; }
+.gestion-filtro .form-select { width: 100% !important; min-height: 44px; }
+.gestion-filtros > .btn { min-height: 44px; }
+.gestion-estados { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.gestion-pagina .badge {
+    border-radius: 2rem;
+    padding: .45em .7em;
+    font-size: .73rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: normal;
+}
+.gestion-pagina .badge.text-bg-success { background: #e6f5eb !important; color: #17643d !important; }
+.gestion-pagina .badge.text-bg-secondary { background: var(--app-suave) !important; color: var(--app-secundario) !important; }
+.gestion-pagina .badge.text-bg-primary { background: #e8effb !important; color: #2b568e !important; }
+.gestion-pagina .badge-asignacion-pendiente {
+    background: #fff2d6 !important;
+    color: #745000 !important;
+    border: 1px solid #e8ce93;
+}
+.gestion-personal .personal-tarjeta .card-body { display: flex; flex-direction: column; }
+.gestion-personal .acciones-personal { padding-top: .8rem; margin-top: auto; }
+.gestion-pagina .gestion-nota { color: var(--app-secundario); font-size: .82rem; line-height: 1.6; }
+.gestion-pagina .gestion-tabla { border: 1px solid var(--app-borde); border-radius: .8rem; }
+.gestion-tabla .table { min-width: 29rem; }
+.gestion-tabla .badge { white-space: nowrap; }
+.gestion-pagina .table > thead > tr > th {
+    background: var(--app-suave);
+    color: var(--app-secundario);
+    font-size: .73rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    white-space: nowrap;
+    padding: .85rem;
+}
+.gestion-pagina .table > tbody > tr > td { padding: .9rem .85rem; font-size: .86rem; }
+.gestion-pagina .table > tbody > tr:last-child > td { border-bottom: 0; }
+.gestion-pagina .codigo-invitacion { background: var(--app-suave) !important; border-style: dashed; font-size: .9rem; }
+.gestion-pagina .gestion-aviso { border-radius: 1rem; padding: 1.2rem; line-height: 1.6; }
+[data-bs-theme="dark"] .gestion-pagina .badge.text-bg-success { background: #243e2e !important; color: #b2e9c5 !important; }
+[data-bs-theme="dark"] .gestion-pagina .badge.text-bg-primary { background: #26374b !important; color: #c1d8ff !important; }
+[data-bs-theme="dark"] .gestion-pagina .badge-asignacion-pendiente { background: #3c321e !important; color: #ffe0a0 !important; border-color: #79643c; }
+@media (max-width: 991.98px) {
+    .gestion-pagina .btn-sm { min-height: 44px; }
+}
+@media (max-width: 575.98px) {
+    .gestion-pagina { padding-bottom: 1.5rem; }
+    .gestion-pagina .gestion-encabezado > .gestion-acciones { width: 100%; }
+    .gestion-acciones > .btn { flex: 1 1 9rem; }
+    .gestion-filtro { flex-basis: 100%; }
+    .gestion-filtros > .btn { width: 100%; }
+}
+
+/* Tarjetas resumidas y detalles de cuadrillas/personal, sin alterar otros paneles. */
+.gestionCuadrilla .cuadrilla-ayuda {
+    margin: .4rem 0 0;
+    color: var(--app-secundario);
+    font-size: .85rem;
+    line-height: 1.5;
+}
+.gestionCuadrilla .cuadrilla-condicion {
+    padding: .7rem .85rem;
+    border-left: 3px solid var(--app-atencion);
+    background: var(--app-suave);
+    font-size: .85rem;
+    line-height: 1.5;
+}
+.gestionCuadrilla .cuadrilla-como-funciona {
+    border: 1px solid var(--app-borde);
+    border-radius: .65rem;
+    background: var(--app-suave);
+    font-size: .85rem;
+}
+.gestionCuadrilla .cuadrilla-como-funciona summary {
+    padding: .75rem .85rem;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--app-acento);
+    border-radius: .65rem;
+}
+.gestionCuadrilla .cuadrilla-como-funciona > div { padding: 0 .85rem .75rem; color: var(--app-secundario); }
+.gestionCuadrilla .cuadrilla-como-funciona p { margin-bottom: .6rem; line-height: 1.5; }
+.gestionCuadrilla .cuadrilla-como-funciona p:last-child { margin-bottom: 0; }
+.cuadrilla-tarjeta .cuadrilla-integrantes { color: var(--app-secundario); margin: .75rem 0 1rem; }
+.cuadrilla-tarjeta .cuadrilla-integrantes strong { color: var(--app-texto); }
+.detalle-gestion .modal-header, .detalle-gestion .modal-footer { border-color: var(--app-borde); }
+.detalle-gestion .modal-header > div { min-width: 0; }
+.detalle-gestion .modal-title { overflow-wrap: anywhere; color: var(--app-acento); font-weight: 700; }
+.detalle-gestion .gestion-etiqueta { margin-bottom: .3rem; }
+.detalle-gestion .detalle-seccion + .detalle-seccion { margin-top: 1.4rem; }
+.detalle-gestion .detalle-titulo { font-size: .95rem; font-weight: 700; margin-bottom: .75rem; }
+.detalle-gestion .detalle-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; margin: 0; }
+.detalle-gestion .detalle-datos > div { min-width: 0; padding: .8rem; border-radius: .7rem; background: var(--app-suave); overflow-wrap: anywhere; }
+.detalle-gestion dt { font-size: .77rem; color: var(--app-secundario); font-weight: 500; }
+.detalle-gestion dd { margin: .25rem 0 0; font-size: .92rem; }
+.detalle-gestion .detalle-contador { padding: .2rem .5rem; border-radius: 2rem; background: var(--app-suave); color: var(--app-acento); font-variant-numeric: tabular-nums; }
+.detalle-gestion .detalle-lista { padding: 0; margin: 0; list-style: none; max-height: min(23rem, 45vh); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border: 1px solid var(--app-borde); border-radius: .75rem; }
+.detalle-gestion .detalle-lista li { padding: .75rem 1rem; overflow-wrap: anywhere; font-size: .9rem; }
+.detalle-gestion .detalle-lista li + li { border-top: 1px solid var(--app-borde); }
+.detalle-gestion .detalle-lista:focus-visible { outline: 3px solid var(--app-acento); outline-offset: 3px; }
+.detalle-gestion .detalle-vacio { padding: .9rem 1rem; color: var(--app-secundario); background: var(--app-suave); border-radius: .75rem; margin: 0; }
+.detalle-gestion .btn { min-height: 44px; border-radius: .7rem; }
+@media (max-width: 575.98px) {
+    .detalle-gestion .detalle-datos { gap: .65rem; }
+}
+@media (max-width: 359.98px) { .detalle-gestion .detalle-datos { grid-template-columns: 1fr; } }

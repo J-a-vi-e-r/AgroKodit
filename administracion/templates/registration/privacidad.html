@@ -1,0 +1,29 @@
+{% extends 'registration/base_publica.html' %}
+{% block titulo %}Privacidad - AgroKODIT{% endblock %}
+{% block contenido %}
+<h1 class="h4 mt-4">Política de privacidad de AgroKODIT</h1>
+{% if not politica_revisada %}
+<p class="alert alert-warning small">Documento pendiente de completar y revisar por la entidad responsable. El autorregistro permanece deshabilitado hasta configurar el responsable, su contacto y la revisión de esta política.</p>
+{% endif %}
+<h2 class="h6 mt-4">Responsable y consultas</h2>
+<p>{{ responsable|default:"Responsable pendiente de definir" }}. Contacto: {{ contacto|default:"Canal pendiente de definir" }}.</p>
+<h2 class="h6">Datos y finalidad</h2>
+<p>El registro solicita el RUT, nombre, apellidos y contraseña para crear una cuenta individual vinculada a una invitación.
+La contraseña se guarda mediante el sistema de hash de Django; el código de invitación se conserva como huella, no como texto legible.
+El registro no asigna cuarteles ni cuadrillas.</p>
+<p>Durante el uso autorizado del sistema se conservan asignaciones, QR permanente, entregas, fechas, cantidades, unidades, tarifas aplicadas
+y registros de producción y reparto para gestionar y revisar la actividad y sus pagos.</p>
+<h2 class="h6">Acceso y dispositivos</h2>
+<p>El acceso está limitado por rol y asignaciones. Administración y Recursos Humanos gestionan cuentas;
+planilleras y jefes consultan la información autorizada para sus funciones.
+El QR contiene solo un identificador aleatorio. Las jornadas offline guardan datos mínimos autorizados y entregas pendientes en el dispositivo;
+los pendientes se conservan hasta recibir confirmación del servidor. Utiliza un dispositivo protegido y cierra tu sesión al terminar.</p>
+<h2 class="h6">Conservación y correcciones</h2>
+<p>Desactivar una cuenta no elimina su producción ni sus datos históricos. Las invitaciones tienen caducidad y un solo uso.
+Solicita al responsable información, correcciones o revisión de tus datos mediante el contacto indicado.
+Los plazos de conservación y las obligaciones que justifiquen mantener cada dato deben ser definidos por el responsable antes del uso con personas reales.</p>
+<h2 class="h6">Alcance de este documento</h2>
+<p>AgroKODIT es un proyecto universitario. Este aviso describe su funcionamiento y no acredita cumplimiento legal.
+Antes de utilizar datos reales, el responsable debe revisar finalidades, bases de tratamiento, plazos, proveedores y el procedimiento de atención de solicitudes.
+La lectura de esta política no autoriza usos ajenos a esas finalidades.</p>
+{% endblock %}

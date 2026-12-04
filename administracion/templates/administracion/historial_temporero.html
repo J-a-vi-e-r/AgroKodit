@@ -1,0 +1,25 @@
+{% extends 'administracion/base.html' %}
+{% load static presentacion tz %}
+{% block titulo %}Mi actividad - AgroKODIT{% endblock %}
+{% block clase_body %}temporero-ui{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-2">
+<link rel="stylesheet" href="{% static 'administracion/css/historial_temporero.css' %}?v=ganancias-1">
+<script src="{% static 'administracion/js/historial_temporero.js' %}?v=ganancias-1" defer></script>{% endblock %}
+{% block contenido %}
+<div class="container my-4 temporero-resumen temporero-page" id="historialTemporero" data-url="{% url 'historial_temporero' %}" data-hoy="{{ hoy_historial|date:'Y-m-d' }}" data-cargando="no">
+    <header class="mb-3">
+        <h1 class="h4 text-success fw-bold mb-1">Mi actividad</h1>
+        <p class="small text-muted mb-0">{{ request.user.get_full_name }}</p>
+    </header>
+    <div class="historial-estado small mb-2" id="estadoHistorial" role="status" aria-live="polite" aria-atomic="true">
+        <span class="spinner-border spinner-border-sm historial-carga" id="cargaHistorial" aria-hidden="true" hidden></span>
+        <span id="textoEstadoHistorial"></span>
+        <button type="button" class="btn btn-sm btn-outline-success" id="reintentarHistorial" hidden>Reintentar</button>
+    </div>
+    <div class="historial-distribucion">
+    <div id="contenedorCalendarioHistorial">{% include 'administracion/historial_calendario.html' %}</div>
+    <div id="contenedorGraficoHistorial">{% include 'administracion/historial_grafico.html' %}</div>
+    </div>
+    <div id="contenedorDetalleHistorial">{% include 'administracion/historial_detalle.html' %}</div>
+</div>
+{% endblock %}

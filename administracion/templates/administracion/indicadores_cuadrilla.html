@@ -1,0 +1,14 @@
+{% load presentacion %}
+<div class="resumen-jornada-grid" aria-label="Producción de la cuadrilla hoy">
+    <div class="resumen-jornada-dato"><i class="bi bi-basket" aria-hidden="true"></i><strong>{{ resumen_cuadrilla.cantidad_entregas }}</strong><span>Entregas de hoy</span></div>
+    <div class="resumen-jornada-dato"><i class="bi bi-people" aria-hidden="true"></i><strong>{{ resumen_cuadrilla.trabajadores_con_entregas }}</strong><span>Trabajadores</span></div>
+    <div class="resumen-jornada-dato"><i class="bi bi-box-seam" aria-hidden="true"></i><strong id="binesCompletadosHoy">{{ resumen_cuadrilla.cantidad_bines }}</strong><span>Bines completados</span></div>
+    <div class="resumen-jornada-dato"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><strong data-resumen-pendientes>—</strong><span>Tus pendientes aquí</span></div>
+</div>
+<p class="small text-muted mt-2 mb-3">Pendientes de tu cuenta en este dispositivo; no incluye otros celulares.</p>
+<div class="estado-ganancias mb-3" data-estado="{% if resumen_cuadrilla.colectiva and not resumen_cuadrilla.cerrada %}pendiente{% else %}confirmado{% endif %}">
+    <span>{% if resumen_cuadrilla.colectiva %}Reparto colectivo {% if resumen_cuadrilla.cerrada %}confirmado{% else %}pendiente de cierre{% endif %}{% else %}Ganancia individual confirmada{% endif %}</span>
+    <strong>{% if resumen_cuadrilla.colectiva %}{{ resumen_cuadrilla.total|moneda_cl }}{% else %}{{ resumen_cuadrilla.total_individual|moneda_cl }}{% endif %}</strong>
+    {% if not resumen_cuadrilla.colectiva %}<small>Bines sin pago adicional.</small>{% endif %}
+</div>
+{% if resumen_cuadrilla.pendientes_tarifa %}<p class="small text-warning" role="status">Hay tarifas históricas por confirmar. Sus importes desconocidos no están incluidos.</p>{% endif %}

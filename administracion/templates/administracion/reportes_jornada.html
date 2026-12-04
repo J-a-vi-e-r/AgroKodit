@@ -1,0 +1,25 @@
+{% extends 'administracion/base.html' %}
+{% block titulo %}Reportes de jornada - AgroKODIT{% endblock %}
+{% block contenido %}
+<div class="container py-4">
+    <h2 class="h4">Reportes de jornada</h2>
+    {% if request.GET.pdf == 'pendiente' %}<p class="alert alert-warning" role="status">Jornada finalizada. Su instantánea está guardada; el PDF requiere revisión. Reintentarlo no vuelve a cerrar la jornada.</p>{% elif request.GET.cierre == 'confirmado' %}<p class="alert alert-success" role="status">Jornada finalizada. El reporte está disponible.</p>{% endif %}
+    <p class="text-muted small">Cierres con instantánea histórica. Descargar un PDF no modifica la producción ni los pagos.</p>
+    <div class="row g-3">
+    {% for reporte in reportes %}
+    <div class="col-12 col-md-6 col-lg-4"><article class="card h-100 rounded-4"><div class="card-body">
+        <h3 class="h6">{{ reporte.nombre }}</h3><p class="small mb-2">{{ reporte.fecha }}</p>
+        {% if reporte.disponible %}
+        <p class="small">{{ reporte.entregas }} entregas · {{ reporte.bines }} bines</p>
+        <a class="btn btn-outline-success w-100" href="{% url 'reporte_jornada_pdf' reporte.id %}"><i class="bi bi-file-earmark-pdf me-2" aria-hidden="true"></i>Descargar PDF</a>
+        {% else %}<p class="small text-warning mb-0">No se publicará hasta verificar su integridad.</p>{% endif %}
+    </div></article></div>
+    {% empty %}<p class="text-muted">Aún no hay reportes preparados. No se reconstruyen automáticamente los cierres antiguos.</p>{% endfor %}
+    </div>
+    {% if pagina.has_other_pages %}<nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Páginas de reportes">
+        {% if pagina.has_previous %}<a class="btn btn-outline-success" href="?pagina={{ pagina.previous_page_number }}">Anteriores</a>{% endif %}
+        <span class="align-self-center small">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a class="btn btn-outline-success" href="?pagina={{ pagina.next_page_number }}">Más reportes</a>{% endif %}
+    </nav>{% endif %}
+</div>
+{% endblock %}

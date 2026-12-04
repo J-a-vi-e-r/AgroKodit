@@ -1,0 +1,197 @@
+{% load static permisos_agrokodit %}
+{% rol_administrador as administrador_agrokodit %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% include 'administracion/pwa_head.html' %}
+    <script defer src="{% static 'administracion/js/envios_creacion.js' %}?v=creacion-1"></script>
+    <title>{% block titulo %} AgroKODIT {% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{% static 'administracion/css/estilos.css' %}{% if administrador_agrokodit %}?v=barra-2{% endif %}">
+    <link rel="stylesheet" href="{% static 'administracion/css/movil.css' %}">
+    <link rel="stylesheet" href="{% static 'administracion/css/tema.css' %}?v=barra-2">
+    {% if administrador_agrokodit or gestion_personal %}<link rel="stylesheet" href="{% static 'administracion/css/gestion.css' %}?v=cuadrillas-4">{% endif %}
+    {% block estilos_pagina %}{% endblock %}
+</head>
+<body class="{% if administrador_agrokodit or gestion_personal %}gestion-ui {% endif %}{% block clase_body %}{% endblock %}" data-cuenta-activa="{{ user.is_authenticated|yesno:'si,no' }}" data-qr-propio="{{ user.trabajador.qr_uuid|default:'' }}" data-envios-cuenta="{{ user.pk|default_if_none:'' }}">
+{% if administrador_agrokodit %}<div class="tema-escritorio d-none d-lg-block">{% include 'administracion/tema_boton.html' %}</div>{% endif %}
+
+{% if offline_publica %}
+    <nav class="navbar navbar-dark bg-dark" aria-label="Navegación local sin conexión">
+        <div class="container-fluid gap-2 flex-wrap">
+            <a class="navbar-brand text-success fw-bold" href="{% url 'inicio' %}">AgroKODIT</a>
+            {% include 'administracion/secciones_escritorio.html' %}
+            <div class="d-flex flex-wrap gap-2">
+                {% include 'administracion/tema_boton.html' %}
+                {% if not offline_qr %}{% include 'administracion/boton_opciones_usuario.html' %}{% endif %}
+            </div>
+        </div>
+    </nav>
+{% endif %}
+
+{% if user.is_authenticated %}
+    <a class="visually-hidden-focusable" href="#contenidoAplicacion">Ir al contenido</a>
+    <nav class="navbar navbar-dark bg-dark d-lg-none navegacion-movil" aria-label="Navegación móvil">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold text-success" href="{% url 'inicio' %}"><i class="bi bi-tree-fill me-2" aria-hidden="true"></i>AgroKODIT</a>
+            {% if not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'planillera/o' %}
+            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
+            {% elif not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}
+            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
+            {% elif administrador_agrokodit %}
+            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuMovil" aria-controls="menuMovil" aria-expanded="false" aria-label="Abrir o cerrar menú"><span class="navbar-toggler-icon"></span></button></div>
+            <div class="collapse navbar-collapse" id="menuMovil">
+                <p class="text-white-50 small mt-3 mb-2">{% if administrador_agrokodit %}Administrador{% else %}{{ user.trabajador.cargo|default:'Trabajador' }}{% endif %}</p>
+                <ul class="navbar-nav gap-1 mb-3">
+                    {% if administrador_agrokodit %}
+                    <li class="nav-item"><a class="nav-link" href="{% url 'inicio' %}">Panel principal</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'predios' %}">Gestión de Predios</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'huertos' %}">Gestión de Huertos</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'cuarteles' %}">Gestión de Cuarteles</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'trabajadores' %}">Personal y Trabajadores</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'invitaciones' %}">Invitaciones</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'cuadrillas' %}">Gestión de Cuadrillas</a></li>
+                    {% elif gestion_personal %}
+                    <li class="nav-item"><a class="nav-link" href="{% url 'recursos_humanos' %}">Personal y Trabajadores</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'invitaciones' %}">Invitaciones</a></li>
+                    {% elif request.resolver_match.url_name == 'jefe_cuadrilla' %}
+                    <li class="nav-item"><a class="nav-link" href="{% url 'jefe_cuadrilla' %}">Mis Cuadrillas</a></li>
+                    {% else %}
+                    <li class="nav-item"><a class="nav-link" href="{% url 'inicio' %}">Mi panel</a></li>
+                    {% if user.trabajador.qr_uuid %}<li class="nav-item"><a class="nav-link" href="{% if user.trabajador.cargo.strip|lower == 'temporero/a' or user.trabajador.cargo.strip|lower == 'temporero' %}{% url 'mi_qr' %}{% else %}{% url 'trabajador_qr' user.trabajador.qr_uuid %}{% endif %}">Ver mi QR</a></li>{% endif %}
+                    {% endif %}
+                </ul>
+                <form action="{% url 'logout' %}" method="post" class="mb-2">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100">Cerrar sesión</button></form>
+            </div>
+            {% else %}
+            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Menú Lateral Animado -->
+    {% if administrador_agrokodit %}
+    <nav class="sidebar-animada d-none d-lg-flex flex-column" aria-label="Navegación administrativa">
+        <!-- Logo integrado en la parte superior de la barra -->
+        <a class="sidebar-logo" style="cursor: default;">
+            <span class="nav-icono"><i class="bi bi-tree-fill text-success"></i></span>
+            <span class="nav-texto">AgroKODIT</span>
+        </a>
+        
+        <ul class="nav flex-column gap-2 p-0 m-0 mb-auto w-100">
+            <li>
+                <a href="{% url 'inicio' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'inicio' %}activo{% endif %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-clipboard-data-fill"></i></span>
+                    <span class="nav-texto">Panel Principal</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'predios' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'predios' %}activo{% endif %}" {% if request.resolver_match.url_name == 'predios' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-geo-alt"></i></span>
+                    <span class="nav-texto">Gestión de Predios</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'huertos' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'huertos' %}activo{% endif %}" {% if request.resolver_match.url_name == 'huertos' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-grid-fill"></i></span>
+                    <span class="nav-texto">Gestión de Huertos</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'cuarteles' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'cuarteles' %}activo{% endif %}" {% if request.resolver_match.url_name == 'cuarteles' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-grid-3x3"></i></span>
+                    <span class="nav-texto">Gestion de Cuarteles</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'trabajadores' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'trabajadores' %}activo{% endif %}" {% if request.resolver_match.url_name == 'trabajadores' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-people-fill"></i></span>
+                    <span class="nav-texto">Personal y Trabajadores</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'invitaciones' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'invitaciones' %}activo{% endif %}" {% if request.resolver_match.url_name == 'invitaciones' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-envelope-plus"></i></span>
+                    <span class="nav-texto">Invitaciones</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'cuadrillas' %}" class="nav-item-animado {% if request.resolver_match.url_name == 'cuadrillas' or request.resolver_match.url_name == 'editar_cuadrilla' %}activo{% endif %}" {% if request.resolver_match.url_name == 'cuadrillas' or request.resolver_match.url_name == 'editar_cuadrilla' %}aria-current="page"{% endif %}>
+                    <span class="nav-icono"><i class="bi bi-people"></i></span>
+                    <span class="nav-texto">Gestión de Cuadrillas</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-footer pb-3">
+            <form action="{% url 'logout' %}" method="post" class="m-0 p-0">
+                {% csrf_token %}
+                <button type="submit" class="nav-item-animado btn-salir w-100 text-start border-0">
+                    <span class="nav-icono"><i class="bi bi-box-arrow-left"></i></span>
+                    <span class="nav-texto fw-bold">Cerrar Sesión</span>
+                </button>
+            </form>
+        </div>
+    </nav>
+    {% else %}
+        <!-- Vista exclusiva para trabajadores -->
+        <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm d-none d-lg-flex">
+            <div class="container-fluid px-4">
+                <a class="navbar-brand fw-bold text-success" href="{% url 'inicio' %}"><i class="bi bi-tree-fill fs-4 text-success me-2"></i>AgroKODIT</a>
+                
+                <span class="navbar-text ms-3 text-white fw-semibold etiqueta-rol">
+                    <i class="bi bi-person-badge text-success me-1"></i>
+                    {% if user.trabajador %}
+                        Modo {{ user.trabajador.cargo }}
+                    {% else %}
+                        Modo Trabajador
+                    {% endif %}
+                </span>
+                {% include 'administracion/secciones_escritorio.html' %}
+
+                <div class="acciones-navbar ms-auto">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
+            </div>
+        </nav>
+    {% endif %}
+{% endif %}
+
+<!-- Contenedor Principal (Siempre visible para que cargue el Login) -->
+<div id="contenidoAplicacion" class="{% if user.is_authenticated and administrador_agrokodit %}contenido-principal{% endif %}">
+    {% block contenido %} {% endblock %}
+</div>
+
+{% block modales %} {% endblock %}
+{% include 'administracion/navegacion_inferior.html' %}
+{% include 'administracion/opciones_usuario.html' %}
+
+{% if user.is_authenticated and administrador_agrokodit %}
+<div class="modal fade" id="modalConfirmarEliminacion" tabindex="-1" aria-labelledby="tituloConfirmarEliminacion" aria-describedby="descripcionConfirmarEliminacion" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-success text-white border-0">
+                <h5 class="modal-title fw-bold" id="tituloConfirmarEliminacion"><i class="bi bi-trash me-2"></i>Confirmar eliminación</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4" id="descripcionConfirmarEliminacion">
+                ¿Deseas eliminar <strong id="nombreElementoEliminar"></strong>?
+                <p class="text-muted small mt-3 mb-0">Esta acción no se puede deshacer y puede eliminar datos relacionados.</p>
+            </div>
+            <div class="modal-footer border-0 bg-light">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-danger" id="confirmarEliminacion" formnovalidate disabled><i class="bi bi-trash me-1"></i>Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+{% if administrador_agrokodit %}<script src="{% static 'administracion/js/confirmar_eliminacion.js' %}?v=huertos-2"></script>{% endif %}
+{% if request.resolver_match.url_name == 'planillera' or offline_publica and not offline_qr %}<script src="{% static 'administracion/js/interfaz_movil.js' %}"></script>{% endif %}
+<script src="{% static 'administracion/js/mi_qr.js' %}?v=sesion-1"></script>
+<script src="{% static 'administracion/js/navegacion.js' %}?v=secciones-3"></script>
+</body>
+</html>

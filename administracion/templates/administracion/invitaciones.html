@@ -1,0 +1,69 @@
+{% extends 'administracion/base.html' %}
+{% load static tz %}
+{% block titulo %}Invitaciones - AgroKODIT{% endblock %}
+{% block contenido %}
+<div class="container py-4 gestion-pagina">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 gestion-encabezado">
+        <div><p class="gestion-etiqueta">Acceso de trabajadores</p><h1 class="h3 fw-bold text-success mb-1">Invitaciones</h1><p class="text-muted small mb-0">Nuevos temporeros/as, sin asignación laboral automática.</p></div>
+        <a class="btn btn-outline-success" href="{% if administrador_agrokodit %}{% url 'trabajadores' %}{% else %}{% url 'recursos_humanos' %}{% endif %}"><i class="bi bi-people me-2" aria-hidden="true"></i>Personal y Trabajadores</a>
+    </div>
+    {% if not disponible %}
+    <div class="alert alert-info d-flex align-items-start gap-3 gestion-aviso" role="status"><i class="bi bi-envelope-paper fs-4" aria-hidden="true"></i><div>Las invitaciones aún no están habilitadas. El registro actual de trabajadores sigue disponible.</div></div>
+    {% else %}
+    {% if not autorregistro_disponible %}<p class="gestion-nota"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>El registro público con código aún no está habilitado.</p>{% endif %}
+    {% timezone "America/Santiago" %}
+    <div class="row g-4 align-items-start">
+        <div class="col-12 col-lg-4">
+            {% if codigo_generado %}
+            <section class="card border-success shadow-sm rounded-4" aria-labelledby="tituloCodigo">
+                <div class="card-body">
+                    <h2 id="tituloCodigo" class="h5 text-success"><i class="bi bi-check-circle me-2" aria-hidden="true"></i>Invitación creada</h2>
+                    <p class="small mb-2">RUT: <strong>{{ rut_generado }}</strong><br>Vence: {{ vence_generada|date:"d/m/Y H:i" }}</p>
+                    <label for="codigoInvitacion" class="form-label fw-semibold">Código de un solo uso</label>
+                    <textarea id="codigoInvitacion" class="form-control font-monospace mb-3 codigo-invitacion" rows="2" readonly autocomplete="off" spellcheck="false" aria-describedby="ayudaCodigo">{{ codigo_generado }}</textarea>
+                    <p id="ayudaCodigo" class="small text-muted">Cópialo antes de salir. No podrás volver a consultarlo.</p>
+                    <button type="button" class="btn btn-success w-100" id="copiarCodigoInvitacion"><i class="bi bi-clipboard me-2" aria-hidden="true"></i>Copiar código</button>
+                    {% if autorregistro_disponible %}<button type="button" class="btn btn-outline-success w-100 mt-2" id="copiarEnlaceInvitacion" data-registro="{% url 'registro_invitacion' %}">Copiar enlace de registro</button>{% endif %}
+                    <p id="estadoCopiaInvitacion" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+                    <a class="btn btn-outline-success w-100 mt-3" href="{% url 'invitaciones' %}">Listo, volver al listado</a>
+                </div>
+            </section>
+            {% else %}
+            <section class="card shadow-sm rounded-4" aria-labelledby="tituloNuevaInvitacion"><div class="card-body">
+                <h2 id="tituloNuevaInvitacion" class="h5 fw-bold mb-3"><i class="bi bi-envelope-plus text-success me-2" aria-hidden="true"></i>Nueva invitación</h2>
+                <form method="post" action="{% url 'invitaciones' %}" id="formInvitacion" data-envio-creacion="tradicional" data-reintento-seguro="si" data-texto-envio="Generando…" data-revisar-envio="{% url 'invitaciones' %}">
+                    {% csrf_token %}
+                    {{ formulario.operacion_uuid }}
+                    {% for error in formulario.non_field_errors %}<p class="alert alert-danger small" role="alert">{{ error }}</p>{% endfor %}
+                    <label class="form-label fw-semibold" for="rutInvitacion">{{ formulario.rut.label }}</label>
+                    {{ formulario.rut }}
+                    {% for error in formulario.rut.errors %}<p class="text-danger small mt-2" role="alert">{{ error }}</p>{% endfor %}
+                    <p id="ayudaRutInvitacion" class="small text-muted mt-2">Revisa la identidad y entrega el código únicamente a esa persona. Vigencia: 24 horas.</p>
+                    <button type="submit" class="btn btn-success w-100" id="generarInvitacion"><i class="bi bi-envelope-plus me-2" aria-hidden="true"></i>Generar invitación</button>
+                </form>
+            </div></section>
+            {% endif %}
+        </div>
+        <div class="col-12 col-lg-8">
+            <section class="card shadow-sm rounded-4" aria-labelledby="tituloListadoInvitaciones"><div class="card-body">
+                <h2 id="tituloListadoInvitaciones" class="h5 fw-bold mb-3">Invitaciones emitidas</h2>
+                {% if aviso_lista %}<p class="alert alert-warning small" role="status">{{ aviso_lista }}</p>{% endif %}
+                <div class="table-responsive gestion-tabla"><table class="table align-middle mb-0">
+                    <thead><tr><th scope="col">RUT</th><th scope="col">Emitida</th><th scope="col">Vence</th><th scope="col">Estado</th></tr></thead>
+                    <tbody>{% for invitacion in invitaciones %}<tr><td class="text-nowrap">{{ invitacion.rut }}</td><td class="small text-nowrap">{{ invitacion.creada_en|date:"d/m/Y H:i" }}</td><td class="small text-nowrap">{{ invitacion.vence_en|date:"d/m/Y H:i" }}</td><td><span class="badge text-bg-{{ invitacion.estilo }}">{{ invitacion.estado }}</span></td></tr>
+                    {% empty %}{% if not aviso_lista %}<tr><td colspan="4" class="text-muted py-4">Todavía no hay invitaciones.</td></tr>{% endif %}{% endfor %}</tbody>
+                </table></div>
+                {% if pagina.has_other_pages %}<nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Páginas de invitaciones">
+                    {% if pagina.has_previous %}<a class="btn btn-outline-success btn-sm" href="?pagina={{ pagina.previous_page_number }}">Anteriores</a>{% endif %}
+                    <span class="small">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                    {% if pagina.has_next %}<a class="btn btn-outline-success btn-sm" href="?pagina={{ pagina.next_page_number }}">Más invitaciones</a>{% endif %}
+                </nav>{% endif %}
+            </div></section>
+        </div>
+    </div>
+    {% endtimezone %}
+    {% endif %}
+</div>
+<script src="{% static 'administracion/js/formato_rut.js' %}?v=busqueda-2" defer></script>
+<script src="{% static 'administracion/js/invitaciones.js' %}?v=creacion-1" defer></script>
+{% endblock %}

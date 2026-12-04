@@ -1,0 +1,48 @@
+{% extends 'registration/base_publica.html' %}
+{% load static %}
+{% block titulo %}Crear mi cuenta - AgroKODIT{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/codigo_invitacion.css' %}?v=pasos-2">{% endblock %}
+{% block antes_recursos %}
+<!-- Retirar el secreto del historial antes de cargar recursos externos. -->
+<script src="{% static 'administracion/js/registro_invitacion.js' %}?v=pasos-2"></script>
+{% endblock %}
+{% block contenido %}
+<h1 class="h4 mt-4 mb-2">Crear mi cuenta</h1>
+{% if not disponible %}
+<p class="alert alert-info mt-3" role="status">{{ aviso|default:"El registro por invitación aún no está habilitado. Contacta a Recursos Humanos." }}</p>
+{% else %}
+<p class="text-muted small" id="introduccionRegistro">Usa el código entregado por Recursos Humanos y confirma tu RUT.</p>
+{% include 'registration/fragmentos/modal_invitacion.html' %}
+<form method="post" action="{% url 'registro_invitacion' %}" id="registroInvitacion" data-envio-creacion="tradicional" data-texto-envio="Creando cuenta…" data-revisar-envio="{% url 'login' %}">
+    {% csrf_token %}
+    {% for error in formulario.non_field_errors %}<p class="alert alert-danger small" role="alert">{{ error }}</p>{% endfor %}
+    {% for campo in formulario %}
+        {% if campo.name != 'privacidad' %}
+        {% if campo.name == 'codigo' %}
+        {% include 'registration/fragmentos/codigo_invitacion.html' %}
+        {% else %}
+        <div class="mb-3" data-campo-registro="{{ campo.name }}">
+            <label for="{{ campo.id_for_label }}" class="form-label fw-semibold">{% if campo.name == 'rut' %}Tu RUT{% else %}{{ campo.label }}{% endif %}</label>
+            {% if campo.name == 'password1' %}
+            <div class="input-group">{{ campo }}<button type="button" class="btn btn-outline-secondary" id="mostrarPassword" aria-controls="id_password" aria-pressed="false" aria-label="Mostrar contraseña"><i class="bi bi-eye" aria-hidden="true"></i></button></div>
+            <p class="small text-muted mt-1 mb-0">Al menos 10 caracteres; evita claves comunes y tus datos personales.</p>
+            {% else %}{{ campo }}{% endif %}
+            {% for error in campo.errors %}<p class="text-danger small mt-1" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
+        {% endif %}
+    {% endfor %}
+    <p class="small">Usaremos tu RUT, nombre y cuenta para identificarte y gestionar tu actividad laboral en AgroKODIT.
+    El código solo permite crear tu cuenta de temporero/a; Recursos Humanos asignará después tu lugar de trabajo.
+    <a href="{% url 'politica_privacidad' %}" target="_blank" rel="noopener noreferrer" class="text-success">Leer política de privacidad completa</a>.</p>
+    <div class="form-check mb-3">{{ formulario.privacidad }}<label for="{{ formulario.privacidad.id_for_label }}" class="form-check-label small">{{ formulario.privacidad.label }}</label></div>
+    {% for error in formulario.privacidad.errors %}<p class="text-danger small" role="alert">{{ error }}</p>{% endfor %}
+    <button class="btn btn-success btn-lg w-100" type="submit">Crear mi cuenta</button>
+</form>
+{% endif %}
+<a href="{% url 'login' %}" class="btn btn-link text-success mt-3 px-0">Volver al inicio de sesión</a>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'administracion/js/formato_rut.js' %}" defer></script>
+<script src="{% static 'administracion/js/password_visible.js' %}" defer></script>
+{% endblock %}

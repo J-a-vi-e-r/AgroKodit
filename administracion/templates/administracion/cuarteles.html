@@ -1,0 +1,139 @@
+{% extends 'administracion/base.html' %}
+
+{% block titulo %} Gestion de Cuarteles - AgroKODIT {% endblock %}
+
+{% block contenido %}
+<div class="container mt-5 gestion-pagina">
+    {% include 'administracion/avisos_integridad.html' %}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-success fw-bold">Gestión de Cuarteles</h2>
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevoCuartel">
+            + Nuevo Cuartel
+        </button>
+    </div>
+
+    <div class="row">
+        {% for cuartel in lista_cuarteles %}
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-success h-100">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold"><i class="bi bi-geo-alt-fill text-success me-2"></i>{{ cuartel.nombre }}</h5>
+                    <hr>
+                    <p class="card-text text-secondary mb-1">
+                        <strong>Huerto al que pertenece:</strong> <br>
+                        <i class="bi bi-tree text-success me-1"></i> {{ cuartel.huerto.nombre }}
+                    </p>
+                    <p class="card-text text-secondary mb-3">
+                        <strong>Predio mayor:</strong> <br>
+                        <i class="bi bi-signpost-split text-success me-1"></i> {{ cuartel.huerto.predio.nombre }}
+                    </p>
+                    <p class="card-text text-secondary mb-3">
+                        <strong>Tamaño:</strong> {{ cuartel.hectareas }} Hectáreas
+                    </p>
+
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ cuartel.id }}">
+                            <i class="bi bi-gear"></i> Opciones
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-warning text-success text-center shadow-sm" role="alert">
+                Aún no tienes Cuarteles registrado. ¡Crea el primero!
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block modales %}
+    <div class="modal fade" id="modalNuevoCuartel" tabindex="-1" aria-hidden="true" {% if formulario_creacion %}data-reabrir-creacion{% endif %}>
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-success"><i class="bi bi-geo-alt-fill text-success me-2"></i>Nuevo Cuartel</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <form action="{% url 'cuarteles' %}" method="POST" data-envio-creacion="tradicional" data-revisar-envio="{% url 'cuarteles' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        {% include 'administracion/errores_creacion.html' %}
+                        <div class="mb-3">
+                            <label class="form-label  text-muted small fw-bold">Nombre del Cuartel</label>
+                            <input type="text" name="nombre" value="{{ formulario_creacion.nombre.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: Cuartel 1 - Manzanas" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Huerto al que pertenece</label>
+                            <select name="huerto_id" class="form-select bg-light" required>
+                                <option value="">Selecciona un Huerto...</option>
+                                {% for huerto in lista_huertos %}
+                                <option value="{{ huerto.id }}" {% if formulario_creacion.huerto.value|stringformat:'s' == huerto.pk|stringformat:'s' %}selected{% endif %}>{{ huerto.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Tamaño (Hectáreas)</label>
+                            <input type="number" step="0.01" name="hectareas" value="{{ formulario_creacion.hectareas.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: 2.5" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success">Guardar Cuartel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% for cuartel in lista_cuarteles %}
+    <div class="modal fade" id="modalOpciones{{ cuartel.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-secondary"><i class="bi bi-gear-fill me-2"></i>Opciones: {{ cuartel.nombre }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <form action="{% url 'editar_cuartel' cuartel.id %}" method="POST">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Nombre del Cuartel</label>
+                            <input type="text" name="nombre" class="form-control bg-light" value="{{ cuartel.nombre }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Huerto al que pertenece</label>
+                            <select name="huerto_id" class="form-select bg-light" required>
+                                {% for huerto in lista_huertos %}
+                                <option value="{{ huerto.id }}" {% if cuartel.huerto.id == huerto.id %}selected{% endif %}>{{ huerto.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Tamaño (Hectáreas)</label>
+                            <input type="number" step="0.01" name="hectareas" class="form-control bg-light" value="{{ cuartel.hectareas }}" placeholder="Ej: 2.5" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
+                        <button type="submit" form="eliminar-cuartel-{{ cuartel.id }}" class="btn btn-outline-danger btn-sm" formnovalidate>
+                            <i class="bi bi-trash"></i> Eliminar
+                        </button>
+                        <div>
+                            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success btn-sm">Guardar Cambios</button>
+                        </div>
+                    </div>
+                </form>
+                <form id="eliminar-cuartel-{{ cuartel.id }}" action="{% url 'eliminar_cuartel' cuartel.id %}" method="post" data-confirmar-eliminacion data-nombre="{{ cuartel.nombre }}">
+                    {% csrf_token %}
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% endblock %}

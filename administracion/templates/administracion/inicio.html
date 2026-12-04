@@ -1,0 +1,194 @@
+{% extends 'administracion/base.html' %}
+{% load static presentacion %}
+{% block estilos_pagina %}{% if not administrador_agrokodit %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-2">{% endif %}{% endblock %}
+{% block clase_body %}{% if not administrador_agrokodit %}temporero-ui{% endif %}{% endblock %}
+
+{% block contenido %}
+<div class="container mt-5{% if administrador_agrokodit %} gestion-pagina{% else %} temporero-page{% endif %}">
+    
+    {# 1. MODO ADMINISTRADOR / DUEÑO #}
+    {% if administrador_agrokodit %}
+        {% include 'administracion/avisos_integridad.html' %}
+        {% if reportes_preparados %}<a class="btn btn-outline-success mb-3" href="{% url 'reportes_jornada' %}">Reportes de jornada</a>{% endif %}
+        <div class="d-flex justify-content-between align-items-end border-bottom pb-3 mb-4">
+            <div>
+                <p class="gestion-etiqueta">Administración</p>
+                <h2 class="text-success fw-bold mb-0">Panel de Control Principal</h2>
+                <p class="text-muted mb-0">Gestión rápida de tarifas y unidades por Huerto.</p>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            {% for huerto in lista_huertos %}
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 border-start border-success border-4">
+                    <div class="card-body p-4">
+                        <h5 class="text-success text-uppercase fw-bold mb-1">{{ huerto.nombre }}</h5>
+                        <p class="text-muted small mb-3"><i class="bi bi-geo-alt"></i>{{ huerto.predio.nombre }}</p>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-muted">Tarifa actual:</span>
+                            <span class="fs-5 fw-bold text-dark">
+                                {{ huerto.tarifa_pago|moneda_cl }}
+                                <small class="fs-6 fw-normal text-muted">/ {{ huerto.get_tipo_unidad_display }}</small>
+                            </span>
+                        </div>
+
+                        <button class="btn btn-outline-success btn-sm w-100 mt-4 fw-bold" data-bs-toggle="modal" data-bs-target="#modalTarifa{{ huerto.id }}">
+                            <i class="bi bi-currency-dollar"></i> Cambiar Tarifa
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12 text-center py-5">
+                <p class="text-muted fs-5">No hay huertos registrados en el sistema</p>
+                <a href="{% url 'huertos' %}" class="btn btn-success mt-2">Ir a crear un huerto</a>
+            </div>
+            {% endfor %}
+        </div>  
+
+    {# 2. MODO TEMPORERO / A #}
+    {% elif trabajador and trabajador.cargo == 'Temporero/a' or trabajador.cargo == 'TEMPORERO' or trabajador.cargo == 'Temporero' %}
+        <section data-panel-grupo="temporero" data-panel="qr" hidden>{% include 'administracion/mi_qr_tarjeta.html' %}</section>
+        <section class="temporero-resumen" data-panel-grupo="temporero" data-panel="resumen">
+            <header class="mb-3"><h1 class="h4 text-success fw-bold mb-1">Mi jornada</h1><p class="small text-muted mb-0">{{ request.user.get_full_name }}</p></header>
+            <div class="row g-3 temporero-indicadores">
+                <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="produccionHoy"><div class="card-body">
+                    <h2 class="titulo-indicador">Producción de hoy</h2>
+                    {% include 'administracion/produccion_temporero.html' with produccion=produccion_hoy %}
+                </div></article></div>
+                <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="gananciaHoy"><div class="card-body">
+                    <h2 class="titulo-indicador">Ganancia confirmada hoy</h2>
+                    <p class="valor-ingreso mb-1">{{ ganancia_hoy|moneda_cl }}</p>
+                    {% if colectiva_pendiente_hoy %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_hoy|moneda_cl }}</p>{% endif %}
+                </div></article></div>
+                <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="produccionSemana"><div class="card-body">
+                    <h2 class="titulo-indicador">Producción semanal</h2>
+                    {% include 'administracion/produccion_temporero.html' with produccion=produccion_semana %}
+                </div></article></div>
+                <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="gananciaSemana"><div class="card-body">
+                    <h2 class="titulo-indicador">Ganancia confirmada semanal</h2>
+                    <p class="valor-ingreso mb-1">{{ ganancia_semana|moneda_cl }}</p>
+                    {% if colectiva_pendiente_semana %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_semana|moneda_cl }}</p>{% endif %}
+                </div></article></div>
+            </div>
+            <p class="small text-muted mt-3 mb-1">Semana: {{ inicio_semana|date:'d/m' }}–{{ fecha_resumen|date:'d/m' }}. Montos confirmados con la tarifa histórica de cada entrega.</p>
+            {% if colectiva_pendiente_hoy or colectiva_pendiente_semana %}<p class="small text-muted mb-1">Los aportes colectivos pendientes no están incluidos en las ganancias confirmadas.</p>{% endif %}
+            {% if pendientes_hoy or pendientes_semana %}<p class="small aviso-pago-pendiente">Hay entregas con datos históricos por confirmar; no se incluyen en el monto.</p>{% endif %}
+            <details class="ubicacion-temporero mt-3"><summary>Ubicación y tarifa actual</summary>
+                {% if trabajador.cuartel_asignado %}
+                <p class="small mb-1">{{ trabajador.cuartel_asignado.nombre }} · {{ trabajador.cuartel_asignado.huerto.nombre }} · {{ trabajador.cuartel_asignado.huerto.predio.nombre }}</p>
+                <p class="small text-muted mb-0">Tarifa actual informativa: {{ tarifa_kilo|moneda_cl }} / {{ trabajador.cuartel_asignado.huerto.tipo_unidad|unidad_cosecha:1 }}.</p>
+                {% else %}<p class="small text-muted mb-0">Sin ubicación asignada.</p>{% endif %}
+            </details>
+        </section>
+
+    {# 3. PLANILLERA Y OTROS ROLES (Tarjetas limpia en la vista) #}
+    {% else %}
+        <div class="d-flex justify-content-between align-items-end border-bottom pb-3 mb-4">
+            <div>
+                <h2 class="text-success fw-bold mb-0">Panel de {{ trabajador.get_cargo_display|default:"Gestión" }}</h2>
+                <p class="text-muted mb-0">Bienvenido/a, <strong>{{ request.user.get_full_name }}</strong>.</p>
+            </div>
+        </div>
+
+        <div class="row justify-content-center my-5 py-4">
+            <div class="col-md-8 text-center">
+                <div class="card border-0 shadow-sm rounded-4 p-5">
+                    <div class="mb-3">
+                        <i class="bi bi-tools text-success display-1"></i>
+                    </div>
+                    <h3 class="fw-bold text-dark mb-2">Panel de {{ trabajador.cargo|default:"Gestión" }}</h3>
+                    <p class="text-muted fs-5 mb-4">
+                        Este perfil no tiene asignado un panel de rendimiento de cosecha individual.
+                    </p>
+                    <div>
+                        <span class="badge bg-success bg-opacity-10 text-success px-4 py-2 rounded-pill fs-6">
+                            <i class="bi bi-info-circle me-1"></i> Módulo en construcción
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block modales %}
+{% if administrador_agrokodit %}
+    {% for huerto in lista_huertos %}
+        <div class="modal fade" id="modalTarifa{{ huerto.id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header bg-success text-white border-0">
+                        <h5 class="modal-title fw-bold">Actualizar: {{ huerto.nombre }}</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <form action="{% url 'inicio' %}" method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="actualizar_tarifa" value="1">
+                        <input type="hidden" name="huerto_id" value="{{ huerto.id }}"> 
+                        <div class="modal-body p-4">
+                            <div class="mb-3">
+                                <label class="form-label text-muted fw-bold">¿Cómo se pagará la cosecha?</label>
+                                <select name="tipo_unidad" class="form-select bg-light">
+                                    <option value="KG" {% if huerto.tipo_unidad == 'KG' %}selected{% endif %}>Por Kilos</option>
+                                    <option value="CAPACHO" {% if huerto.tipo_unidad == 'CAPACHO' %}selected{% endif %}>Por Capachos</option>
+                                    <option value="CAJA" {% if huerto.tipo_unidad == 'CAJA' %}selected{% endif %}>Por Cajas</option>
+                                    <option value="BIN" {% if huerto.tipo_unidad == 'BIN' %}selected{% endif %}>Por Bines</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-muted fw-bold">Precio a Pagar ($):</label>
+                                <input type="number" name="tarifa_pago" class="form-control bg-light" value="{{ huerto.tarifa_pago }}" required min="1">
+                            </div>
+                        </div>
+                        <div class="modal-footer border-0 bg-light">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success">Guardar Nueva Tarifa</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+
+{# MODAL AUTOMÁTICO PARA PLANILLERA / OTROS ROLES AL INGRESAR #}
+{% elif trabajador and trabajador.cargo != 'Temporero/a' and trabajador.cargo != 'TEMPORERO' and trabajador.cargo != 'Temporero' %}
+    <div class="modal fade" id="modalCargoProximamente" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header bg-success text-white border-0">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock me-2"></i>Acceso al Sistema</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-tools text-success display-3"></i>
+                    </div>
+                    <h4 class="fw-bold text-dark mb-2">¡Próximamente Disponible!</h4>
+                    <p class="text-muted">
+                        Hola <strong>{{ request.user.get_full_name }}</strong>. Las herramientas exclusivas para el cargo de 
+                        <span class="badge bg-success bg-opacity-10 text-success fs-6">{{ trabajador.cargo }}</span> estarán disponibles en la siguiente actualización.
+                    </p>
+                    <small class="text-secondary d-block mt-3">Tus credenciales fueron autenticadas con éxito en AgroKODIT.</small>
+                </div>
+                <div class="modal-footer border-0 bg-light justify-content-center">
+                    <button type="button" class="btn btn-success px-4 fw-bold rounded-3 shadow-sm" data-bs-dismiss="modal">Entendido</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            var modalEl = document.getElementById('modalCargoProximamente');
+            if (modalEl) {
+                var modalObj = new bootstrap.Modal(modalEl);
+                modalObj.show();
+            }
+        });
+    </script>
+{% endif %}
+{% endblock %}

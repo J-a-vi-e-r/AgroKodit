@@ -1,0 +1,49 @@
+{% load presentacion tz %}
+<section id="detalleHistorialDia" data-fecha="{{ fecha_historial|date:'Y-m-d' }}" aria-labelledby="resumenHistorial">
+    {% if error_fecha %}<p class="alert alert-warning" role="alert">{{ error_fecha }}</p>{% endif %}
+    <h2 class="h6 mb-3" id="resumenHistorial" tabindex="-1">{{ fecha_historial|date:'d/m/Y' }} · Hora de Chile</h2>
+    {% if historial.cantidad_entregas %}
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-4"><article class="card h-100 border-0 shadow-sm rounded-4"><div class="card-body">
+            <h3 class="titulo-indicador">Producción · {{ historial.cantidad_entregas }} entrega{{ historial.cantidad_entregas|pluralize:'s' }}</h3>
+            {% if historial.produccion %}{% include 'administracion/produccion_temporero.html' with produccion=historial.produccion %}{% else %}<p class="unidad-produccion mb-0">Por confirmar</p>{% endif %}
+            {% if historial.produccion_incompleta %}<p class="small text-muted mb-0">Hay cantidades o unidades por confirmar.</p>{% endif %}
+        </div></article></div>
+        <div class="col-12 col-md-4"><article class="card h-100 border-0 shadow-sm rounded-4"><div class="card-body">
+            <h3 class="titulo-indicador">Ganancia confirmada{% if historial.parcial %} · parcial{% endif %}</h3>
+            <p class="valor-ingreso mb-0">{{ historial.confirmada|moneda_cl }}</p>
+        </div></article></div>
+        {% if historial.mostrar_provisional %}
+        <div class="col-12 col-md-4"><article class="card h-100 border-0 shadow-sm rounded-4"><div class="card-body">
+            <h3 class="titulo-indicador">Ganancia provisional{% if historial.parcial %} · parcial{% endif %}</h3>
+            <p class="valor-ingreso mb-0">{{ historial.provisional|moneda_cl }}</p>
+            <p class="small text-muted mb-0">Pendiente del cierre colectivo.</p>
+        </div></article></div>
+        {% endif %}
+    </div>
+    {% if historial.desconocidos %}<p class="alert alert-warning small" role="status">Hay importes por confirmar: faltan datos históricos o del reparto.{% if historial.parcial %} Los totales disponibles son parciales.{% endif %}</p>{% endif %}
+    <p class="small text-muted">Las ganancias no acreditan pagos realizados. Los aportes colectivos se incluyen únicamente en tu participación del reparto.</p>
+    <section class="card border-0 shadow-sm rounded-4 mb-3" aria-labelledby="detalleHistorial">
+        <div class="card-body">
+            <h3 id="detalleHistorial" class="h6">Tus entregas</h3>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Detalle de entregas, desplazable horizontalmente"><table class="table align-middle mb-0 text-nowrap">
+                <caption class="visually-hidden">Entregas propias del día seleccionado</caption>
+                <thead><tr><th scope="col">Hora</th><th scope="col">Cantidad</th><th scope="col">Tarifa histórica</th><th scope="col">Ganancia</th></tr></thead>
+                <tbody>{% for entrega in historial.entregas %}<tr>
+                    <td>{% if entrega.hora %}{{ entrega.hora|localtime|date:'H:i:s' }}{% else %}Hora desconocida{% endif %}</td>
+                    <td>{% if entrega.cantidad != None %}{{ entrega.cantidad|cantidad_cl }} {{ entrega.unidad|unidad_cosecha:entrega.cantidad }}{% else %}Por confirmar{% endif %}{% if entrega.colectiva %}<span class="d-block small text-muted">Aporte colectivo</span>{% endif %}</td>
+                    <td>{% if entrega.colectiva %}Según reparto{% else %}{{ entrega.tarifa|moneda_cl }}{% endif %}</td>
+                    <td>{% if entrega.colectiva %}Ver participación{% else %}{{ entrega.monto|moneda_cl }}{% endif %}<span class="d-block small text-muted">{{ entrega.estado }}</span></td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+    </section>
+    {% if historial.repartos %}<section class="card border-0 shadow-sm rounded-4 mb-3" aria-labelledby="repartoHistorial"><div class="card-body">
+        <h3 id="repartoHistorial" class="h6">Tu participación colectiva</h3>
+        {% for reparto in historial.repartos %}<div class="d-flex flex-wrap justify-content-between gap-2 py-2{% if not forloop.last %} border-bottom{% endif %}">
+            <span>Reparto {{ forloop.counter }} · {{ reparto.estado }}</span><strong>{{ reparto.monto|moneda_cl }}</strong>
+        </div>{% endfor %}
+    </div></section>{% endif %}
+    {% else %}<p class="card border-0 shadow-sm rounded-4 p-4" role="status">No hay entregas registradas este día</p>{% endif %}
+    <p class="small text-muted mb-0">Las entregas pendientes de sincronización aparecerán después de sincronizarse.</p>
+</section>

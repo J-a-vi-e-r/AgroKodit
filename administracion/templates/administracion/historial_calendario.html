@@ -1,0 +1,29 @@
+    <section class="card border-0 shadow-sm rounded-4 calendario-historial mb-4" id="calendarioHistorial" data-mes="{{ calendario.mes|date:'Y-m' }}" aria-labelledby="tituloCalendario">
+        <div class="card-body">
+            <div class="cabecera-calendario">
+                {% if calendario.anterior %}<a class="mes-calendario" href="?mes={{ calendario.anterior|date:'Y-m' }}" aria-label="Mes anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>{% else %}<span class="mes-calendario deshabilitado" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>{% endif %}
+                <h2 class="h5 fw-bold mb-0" id="tituloCalendario">{{ calendario.titulo }}</h2>
+                {% if calendario.siguiente %}<a class="mes-calendario" href="?mes={{ calendario.siguiente|date:'Y-m' }}" aria-label="Mes siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="mes-calendario deshabilitado" aria-label="Ya estás en el mes actual"><i class="bi bi-chevron-right" aria-hidden="true"></i></span>{% endif %}
+            </div>
+            <table class="tabla-calendario">
+                <caption class="visually-hidden">Selecciona un día para consultar tus cosechas. Usa Tab y Enter para navegar.</caption>
+                <thead><tr><th scope="col"><abbr title="Lunes">L</abbr></th><th scope="col"><abbr title="Martes">M</abbr></th><th scope="col"><abbr title="Miércoles">X</abbr></th><th scope="col"><abbr title="Jueves">J</abbr></th><th scope="col"><abbr title="Viernes">V</abbr></th><th scope="col"><abbr title="Sábado">S</abbr></th><th scope="col"><abbr title="Domingo">D</abbr></th></tr></thead>
+                <tbody>{% for semana in calendario.semanas %}<tr{% if forloop.counter0 in calendario.semanas_vacias %} class="semana-vacia"{% endif %}>{% for dia in semana %}
+                    <td>{% if dia %}
+                        {% if dia.futuro %}<span class="dia-calendario futuro" aria-label="{{ dia.etiqueta }}" aria-disabled="true"><span class="numero-dia">{{ dia.numero }}</span></span>
+                        {% else %}<a class="dia-calendario{% if dia.actividad %} con-cosecha{% endif %}{% if dia.hoy %} es-hoy{% endif %}{% if dia.seleccionado %} seleccionado{% endif %}" href="?mes={{ calendario.mes|date:'Y-m' }}&amp;fecha={{ dia.fecha|date:'Y-m-d' }}#resumenHistorial" data-fecha="{{ dia.fecha|date:'Y-m-d' }}" aria-label="{{ dia.etiqueta }}"{% if dia.seleccionado %} aria-current="true"{% endif %}>
+                            <span class="numero-dia">{{ dia.numero }}{% if dia.seleccionado %}<i class="bi bi-check-circle-fill marca-seleccion" aria-hidden="true"></i>{% endif %}</span>
+                            {% if dia.hoy %}<span class="etiqueta-hoy">Hoy</span>{% endif %}
+                            {% if dia.actividad %}<span class="indicador-cosecha" aria-hidden="true"></span>{% endif %}
+                        </a>{% endif %}
+                    {% endif %}</td>
+                {% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+            <div class="leyenda-calendario small">
+                <span><span class="indicador-cosecha" aria-hidden="true"></span> Con cosecha</span>
+                <span><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Seleccionado</span>
+                <a href="{% url 'historial_temporero' %}">Ir a hoy</a>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Los indicadores muestran cosechas registradas, no asistencia.</p>
+        </div>
+    </section>

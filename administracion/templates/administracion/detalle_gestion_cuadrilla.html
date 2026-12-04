@@ -1,0 +1,24 @@
+<section class="detalle-seccion" aria-label="Ubicación">
+    <h4 class="detalle-titulo"><i class="bi bi-geo-alt me-2" aria-hidden="true"></i>Ubicación</h4>
+    <dl class="detalle-datos">
+        <div><dt>Predio</dt><dd>{{ fila.cuadrilla.cuartel.huerto.predio.nombre }}</dd></div>
+        <div><dt>Huerto</dt><dd>{{ fila.cuadrilla.cuartel.huerto.nombre }}</dd></div>
+        <div><dt>Cuartel</dt><dd>{{ fila.cuadrilla.cuartel.nombre }}</dd></div>
+        <div><dt>Modalidad de pago</dt><dd>{{ fila.cuadrilla.get_modalidad_pago_display }}</dd></div>
+    </dl>
+</section>
+<section class="detalle-seccion" aria-label="Responsables">
+    <h4 class="detalle-titulo"><i class="bi bi-person-badge me-2" aria-hidden="true"></i>Responsables</h4>
+    <dl class="detalle-datos">
+        <div><dt>Jefe/a de Cuadrilla</dt><dd>{% if fila.jefe %}{{ fila.jefe.get_full_name|default:'Nombre no registrado' }}{% else %}Sin jefe asignado{% endif %}</dd></div>
+        <div><dt>Planillera/o</dt><dd>{{ fila.cuadrilla.planillera.get_full_name|default:'Nombre no registrado' }}</dd></div>
+    </dl>
+</section>
+<section class="detalle-seccion" aria-label="Integrantes">
+    <h4 class="detalle-titulo"><i class="bi bi-people me-2" aria-hidden="true"></i>Integrantes <span class="detalle-contador">{{ fila.miembros|length }}</span></h4>
+    {% if fila.miembros %}
+    <ul class="detalle-lista" tabindex="0" aria-label="Lista de integrantes">
+        {% for miembro in fila.miembros %}<li>{{ miembro.trabajador.usuario.get_full_name|default:'Nombre no registrado' }}</li>{% endfor %}
+    </ul>
+    {% else %}<p class="detalle-vacio">Sin trabajadores asignados.</p>{% endif %}
+</section>

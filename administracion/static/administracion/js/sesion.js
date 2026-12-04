@@ -1,0 +1,194 @@
+/* Una pantalla restaurada no demuestra que la sesión siga siendo válida. */
+(() => {
+    'use strict';
+    const script = document.currentScript;
+    const urls = {...script.dataset};
+    if (window.AgroSesion?.version === 'sesion-4') return;
+    let pendiente = null, consultaActual = null, aviso, ultimaCuenta, navegando = false, relojAviso;
+    let ultimaValidacion = -Infinity, siguienteIntento = 0, fallos = 0, ultimoError = '';
+    const VIGENCIA_LECTURA = 30000, registros = [];
+    const privada = () => document.body.dataset.cuentaActiva === 'si';
+    const publica = () => Boolean(document.querySelector('[data-publica="si"]'));
+    const offline = () => document.getElementById('jornadaOffline') ? urls.entregas :
+        document.getElementById('miQR') ? urls.qr : null;
+    const bloqueada = () => document.documentElement.classList.contains('sesion-verificando');
+    const tipoNavegacion = () => window.performance?.getEntriesByType?.('navigation')[0]?.type || 'navigate';
+    function registrar(motivo, resultado, inicio, http = null, servidor = null) {
+        registros.push({motivo, resultado, http, ms: Math.max(0, Date.now() - inicio), servidor_ms: servidor});
+        if (registros.length > 20) registros.shift();
+    }
+    function ocultar() { document.documentElement.classList.add('sesion-verificando'); }
+    function retirarAviso() { clearTimeout(relojAviso); aviso?.remove(); aviso = null; }
+    function mostrar() { document.documentElement.classList.remove('sesion-verificando'); retirarAviso(); }
+    function informar(texto, fallo = false) {
+        if (!aviso) {
+            aviso = document.createElement('div'); aviso.className = 'sesion-aviso';
+            aviso.setAttribute('role', 'status'); aviso.setAttribute('aria-live', 'polite');
+            const icono = document.createElement('span'); icono.className = 'sesion-indicador';
+            icono.setAttribute('aria-hidden', 'true');
+            const parrafo = document.createElement('p');
+            const boton = document.createElement('button'); boton.type = 'button';
+            boton.textContent = 'Reintentar'; boton.addEventListener('click', () => comprobar({forzar: true, motivo: 'manual'}));
+            aviso.append(icono, parrafo, boton); document.body.append(aviso);
+        }
+        if (aviso.querySelector('p').textContent !== texto) aviso.querySelector('p').textContent = texto;
+        aviso.querySelector('button').hidden = !fallo;
+        aviso.querySelector('.sesion-indicador').hidden = fallo;
+        aviso.setAttribute('aria-busy', String(!fallo));
+        aviso.classList.toggle('sesion-aviso-error', fallo);
+    }
+    function indicarConsulta(manual = false) {
+        clearTimeout(relojAviso);
+        if (bloqueada() || manual) informar('Comprobando sesión…');
+        else relojAviso = setTimeout(() => { if (pendiente && !navegando && !document.hidden) informar('Comprobando conexión…'); }, 2500);
+    }
+    function login() {
+        if (navegando) return;
+        if (location.pathname === new URL(urls.login, location.origin).pathname) { mostrar(); return; }
+        navegando = true;
+        retirarAviso();
+        ocultar();
+        // Planillera conserva sus UUID y borradores antes de navegar.
+        const evento = new CustomEvent('agrokodit-sesion-caducada', {cancelable: true});
+        if (!document.dispatchEvent(evento)) return;
+        const destino = new URL(urls.login, location.origin);
+        destino.searchParams.set('next', location.pathname + location.search);
+        location.replace(destino.href);
+    }
+    function conservarYSalirOffline(ruta) {
+        if (navegando) return;
+        navegando = true;
+        retirarAviso();
+        ocultar();
+        const destino = new URL(ruta, location.origin).href;
+        if (document.dispatchEvent(new CustomEvent('agrokodit-sesion-offline', {cancelable: true, detail: {destino}}))) location.replace(destino);
+    }
+    window.AgroSesion = {version: 'sesion-4', iniciarSesion: login,
+        // Solo códigos y tiempos de esta página: sin cuenta, URL, tokens ni contenido.
+        diagnostico: () => ({version: 'sesion-4', navegacion: tipoNavegacion(),
+            online: navigator.onLine, oculta: document.hidden, enCurso: Boolean(pendiente),
+            eventos: registros.map(r => ({...r}))}), errorConservacion: () => {
+        navegando = false;
+        informar('No pudimos conservar el borrador. Reintenta sin cerrar esta pantalla. Tus pendientes se conservan.', true);
+    }};
+    async function comprobar({restaurada = false, forzar = false, motivo = 'regreso'} = {}) {
+        if (navegando) return;
+        if (!privada() && !publica() && !document.getElementById('formLogin')) return;
+        // La restauración puede llegar mientras ya hay una lectura en curso:
+        // ocultar entonces, sin lanzar una segunda solicitud.
+        if (restaurada && privada()) ocultar();
+        if (pendiente) {
+            if (bloqueada()) indicarConsulta();
+            // Un retorno inmediato puede coincidir con el abort de la pestaña oculta.
+            // Esperar a su finalización; nunca dejar dos lecturas simultáneas.
+            if (consultaActual?.cancelada) return pendiente.then(() => {
+                if (!document.hidden) return comprobar({restaurada, forzar, motivo});
+            });
+            return pendiente;
+        }
+        if (!navigator.onLine) {
+            if (!privada()) return;
+            ocultar();
+            const ruta = offline();
+            if (ruta) conservarYSalirOffline(ruta);
+            else informar('Conéctate para comprobar tu sesión.', true);
+            return;
+        }
+        // Es un calendario de sondeos, no autorización ni ampliación de sesión.
+        // Cada operación sigue validándose en Django. Una restauración y el
+        // reintento manual no aceptan una lectura anterior como validación.
+        if (!forzar && Date.now() < siguienteIntento) {
+            if (ultimoError) informar(ultimoError, true);
+            return;
+        }
+        if (!forzar && !restaurada && !bloqueada() && Date.now() - ultimaValidacion < VIGENCIA_LECTURA) return;
+        if (document.hidden) return;
+        retirarAviso();
+        indicarConsulta(forzar);
+        const consulta = {controlador: new AbortController(), cancelada: false, timeout: false};
+        consultaActual = consulta;
+        pendiente = (async () => {
+            const inicio = Date.now();
+            let http = null, servidor = null;
+            const reloj = setTimeout(() => { consulta.timeout = true; consulta.controlador.abort(); }, 8000);
+            const fallo = codigo => Object.assign(new Error('Comprobación no disponible'), {codigo});
+            try {
+                const respuesta = await fetch(urls.estado, {credentials: 'same-origin', cache: 'no-store',
+                    redirect: 'manual', signal: consulta.controlador.signal, headers: {'Accept': 'application/json'}});
+                if (consulta.cancelada) return;
+                http = respuesta.status;
+                const duracion = respuesta.headers?.get('Server-Timing')?.match(/(?:^|,)\s*app;dur=([\d.]+)/);
+                servidor = duracion ? Number(duracion[1]) : null;
+                if (respuesta.type === 'opaqueredirect' || (http >= 300 && http < 400)) throw fallo('REDIRECCION');
+                if (respuesta.status === 401) {
+                    registrar(motivo, 'SESION_INVALIDA', inicio, http, servidor);
+                    if (privada() || publica()) login();
+                    else mostrar();
+                    return;
+                }
+                if (!respuesta.ok) throw fallo('HTTP_' + respuesta.status);
+                if (!respuesta.headers?.get('Content-Type')?.toLowerCase().includes('application/json')) throw fallo('RESPUESTA_NO_JSON');
+                const dato = await respuesta.json();
+                if (consulta.cancelada) return;
+                if (dato.autenticado !== true || typeof dato.cuenta !== 'string' || typeof dato.destino !== 'string') throw fallo('RESPUESTA_INVALIDA');
+                const destino = new URL(dato.destino, location.origin);
+                if (destino.origin !== location.origin || destino.pathname === new URL(urls.login, location.origin).pathname) throw fallo('DESTINO_INVALIDO');
+                const cuenta = document.body.dataset.enviosCuenta;
+                if (!privada() || cuenta !== dato.cuenta || (ultimaCuenta && ultimaCuenta !== dato.cuenta)) {
+                    registrar(motivo, 'CAMBIO_DE_PANTALLA_O_CUENTA', inicio, http, servidor);
+                    navegando = true; ocultar(); retirarAviso(); location.replace(destino.href); return;
+                }
+                ultimaValidacion = Date.now(); fallos = 0; siguienteIntento = 0; ultimoError = '';
+                registrar(motivo, 'CORRECTO', inicio, http, servidor);
+                ultimaCuenta = dato.cuenta; mostrar();
+            } catch (error) {
+                if (consulta.cancelada) return;
+                const codigo = consulta.timeout ? 'TIEMPO_AGOTADO' : error.codigo || (error instanceof SyntaxError ? 'JSON_INVALIDO' : 'RED_NO_DISPONIBLE');
+                registrar(motivo, codigo, inicio, http, servidor);
+                fallos++;
+                siguienteIntento = Date.now() + Math.min(60000, 15000 * fallos);
+                // La carcasa pública aplica sus propias autorizaciones offline por cuenta.
+                if (privada()) {
+                    const ruta = offline();
+                    if (ruta && !navigator.onLine) conservarYSalirOffline(ruta);
+                    else {
+                        ultimoError = codigo === 'TIEMPO_AGOTADO' ? 'La comprobación tardó demasiado. Revisa la conexión y reintenta.' :
+                        codigo.startsWith('HTTP_') ? 'El servidor no pudo comprobar la sesión. Reintenta en un momento.' :
+                        ['RESPUESTA_NO_JSON', 'RESPUESTA_INVALIDA', 'JSON_INVALIDO', 'REDIRECCION', 'DESTINO_INVALIDO'].includes(codigo) ?
+                        'El servidor devolvió una respuesta inesperada. Reintenta y revisa la conexión si continúa.' :
+                        'No pudimos comprobar tu sesión. Revisa la conexión y reintenta.';
+                        informar(ultimoError, true);
+                    }
+                } else if (publica()) mostrar();
+                else mostrar();
+            } finally {
+                if (consulta.cancelada) registrar(motivo, 'SUSPENDIDA_AL_OCULTAR', inicio, http, servidor);
+                clearTimeout(reloj); clearTimeout(relojAviso); pendiente = null; consultaActual = null;
+            }
+        })();
+        return pendiente;
+    }
+    function suspender() {
+        if (!consultaActual) return;
+        consultaActual.cancelada = true; consultaActual.controlador.abort();
+        retirarAviso();
+        if (ultimoError) informar(ultimoError, true);
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        if (privada()) {
+            // Un arranque sin red nunca toma HTML privado como acreditación:
+            // entrar en la carcasa autorizada, conservando borradores y UUID.
+            if (!navigator.onLine) comprobar({motivo: 'arranque_sin_red'});
+            else if (tipoNavegacion() === 'back_forward') comprobar({restaurada: true, motivo: 'historial'});
+            else { ultimaValidacion = Date.now(); registrar('pagina_servida', 'VALIDADA_POR_DJANGO', Date.now()); }
+        } else if (publica()) comprobar({motivo: 'arranque_pwa'});
+    });
+    window.addEventListener('pagehide', evento => { suspender(); if (evento.persisted && privada()) ocultar(); });
+    window.addEventListener('pageshow', evento => { if (evento.persisted) comprobar({restaurada: true, motivo: 'restauracion'}); });
+    window.addEventListener('online', () => comprobar({motivo: 'reconexion'}));
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) suspender();
+        else comprobar({restaurada: bloqueada(), motivo: 'regreso'});
+    });
+    setInterval(() => { if (!document.hidden && privada()) comprobar({motivo: 'periodica'}); }, 30000);
+})();

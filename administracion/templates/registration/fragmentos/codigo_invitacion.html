@@ -1,0 +1,14 @@
+<section class="invitacion-codigo mb-4" id="entradaCodigoInvitacion" data-estado="{% if campo.errors or formulario.non_field_errors %}error{% elif campo.value %}introducido{% else %}vacio{% endif %}" data-error-campo="{{ campo.errors|yesno:'si,no' }}" aria-labelledby="etiquetaCodigoInvitacion">
+    <div class="codigo-cabecera">
+        <span class="codigo-icono" aria-hidden="true"><i class="bi bi-key"></i></span>
+        <div><span class="codigo-antetitulo">Tu invitación</span><label id="etiquetaCodigoInvitacion" for="{{ campo.id_for_label }}" class="codigo-etiqueta">{{ campo.label }}</label></div>
+    </div>
+    <div class="codigo-control">
+        {{ campo }}
+        <button type="button" id="mostrarCodigoInvitacion" class="codigo-mostrar" aria-controls="{{ campo.id_for_label }}" aria-pressed="false" aria-label="Mostrar código de invitación" title="Mostrar código"><i class="bi bi-eye" aria-hidden="true"></i></button>
+    </div>
+    <div class="codigo-grupos" aria-hidden="true"><span data-hasta="11"></span><span data-hasta="22"></span><span data-hasta="33"></span><span data-hasta="43"></span></div>
+    <div class="codigo-indicadores"><span id="estadoCodigoInvitacion" role="status">{% if campo.errors or formulario.non_field_errors %}Revisa el aviso del formulario{% elif campo.value %}Código introducido{% else %}Sin comprobar{% endif %}</span><span id="contadorCodigoInvitacion" aria-live="off">{{ campo.value|default_if_none:''|length }} / 43</span></div>
+    <p id="ayudaCodigoInvitacion" class="codigo-ayuda">Pega el código completo de tu invitación.</p>
+    {% for error in campo.errors %}<p class="codigo-error mb-0" role="alert">{{ error }}</p>{% endfor %}
+</section>

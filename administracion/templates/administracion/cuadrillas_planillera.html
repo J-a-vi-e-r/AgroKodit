@@ -1,0 +1,62 @@
+{% load presentacion %}
+<div class="card border-0 shadow-sm rounded-4" id="panelProduccionCuadrilla" {% if cuadrilla_actual %}data-resumen-url="{% url 'resumen_cuadrilla_planillera' cuadrilla_actual.pk %}"{% endif %}><div class="card-body p-3 p-md-4">
+    <h3 class="h5 fw-bold mb-3">Bines por cuadrilla</h3>
+    {% now 'd/m/Y' as fecha_hoy %}
+    {% if cuadrilla_actual %}
+    <form method="get" class="mb-3">
+        <input type="hidden" name="pestana" value="cuadrillas">
+        <label for="seleccionCuadrilla" class="form-label">Cuadrilla</label>
+        <select id="seleccionCuadrilla" name="cuadrilla" class="form-select" onchange="this.form.requestSubmit()">
+            {% for valor, nombre in formulario_bin.fields.cuadrilla.choices %}{% if valor %}<option value="{{ valor }}" {% if valor|stringformat:'s' == cuadrilla_actual.pk|stringformat:'s' %}selected{% endif %}>{{ nombre }}</option>{% endif %}{% endfor %}
+        </select>
+        <noscript><button class="btn btn-outline-success mt-2">Ver cuadrilla</button></noscript>
+    </form>
+    <p class="small mb-2"><strong>Cuartel:</strong> {{ cuadrilla_actual.cuartel.nombre }}</p>
+    <span class="etiqueta-modalidad mb-3">{% if resumen_cuadrilla.colectiva %}Colectivo por bin{% else %}Individual por entregas{% endif %}</span>
+    <p class="small text-muted">{{ fecha_hoy }}{% if resumen_cuadrilla.cerrada %} · Jornada cerrada{% endif %}</p>
+    <div id="indicadoresCuadrilla">{% include 'administracion/indicadores_cuadrilla.html' %}</div>
+    <form method="post" action="{% url 'planillera' %}" class="formBinCuadrilla" data-envio-creacion="tradicional" data-reintento-seguro="si" data-revisar-envio="{% url 'planillera' %}?pestana=cuadrillas">
+        {% csrf_token %}
+        <input type="hidden" name="cuadrilla" value="{{ cuadrilla_actual.pk }}">
+        {{ formulario_bin.entrega_uuid }}
+        {% for campo in formulario_bin %}{% for error in campo.errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}{% endfor %}
+        {% for error in formulario_bin.non_field_errors %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endfor %}
+        <button type="submit" class="btn btn-success btn-lg w-100" name="accion" value="bin" data-texto-envio="Registrando bin…" {% if resumen_cuadrilla.cerrada %}disabled{% endif %}>+1 bin</button>
+        {% if not resumen_cuadrilla.cerrada and not reportes_preparados %}
+        <details id="cierreJornadaCuadrilla" class="detalle-cuadrilla mt-3" {% if request.POST.accion == 'cerrar' %}open{% endif %}>
+            <summary>Cerrar jornada</summary>
+            <div class="contenido-opciones">
+                <p class="small text-muted">Sincroniza los pendientes antes de cerrar. El cierre impide añadir más entregas a esta jornada.</p>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="confirmar" value="on" id="confirmarCierre"><label class="form-check-label small" for="confirmarCierre">Confirmo que registré todos los bines y entregas de hoy.</label></div>
+                <button type="submit" class="btn btn-outline-success mt-2 w-100" name="accion" value="cerrar" data-texto-envio="Confirmando cierre…">Confirmar cierre de jornada</button>
+            </div>
+        </details>
+        {% endif %}
+    </form>
+    <div id="detalleProduccionCuadrilla">{% include 'administracion/detalle_cuadrilla.html' %}</div>
+    <p id="avisoResumenCuadrilla" class="small text-warning mt-2" role="status"></p>
+    {% if reportes_preparados %}
+    <div class="border-top mt-3 pt-3">
+        {% if not resumen_cuadrilla.cerrada and resumen_cuadrilla.jornada %}
+        <button type="button" class="btn btn-outline-success btn-lg w-100" data-bs-toggle="modal" data-bs-target="#modalFinalizarJornada" id="abrirFinalizarJornada">Finalizar jornada</button>
+        <a class="btn btn-link w-100 mt-1" href="{% url 'revisar_cierre_jornada' resumen_cuadrilla.jornada.pk %}?formato=pdf">PDF preliminar · no cierra</a>
+        {% elif not resumen_cuadrilla.cerrada %}<p class="small text-muted">Registra producción antes de finalizar.</p>{% endif %}
+        <a class="btn btn-link w-100" href="{% url 'reportes_jornada' %}">Mis reportes de jornada</a>
+    </div>
+    {% if not resumen_cuadrilla.cerrada and resumen_cuadrilla.jornada %}
+    <div class="modal fade" id="modalFinalizarJornada" tabindex="-1" aria-labelledby="tituloFinalizarJornada" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h4 class="modal-title h5" id="tituloFinalizarJornada">Finalizar jornada</h4><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancelar"></button></div>
+        <form id="formFinalizarJornada" action="{% url 'finalizar_jornada_reporte' resumen_cuadrilla.jornada.pk %}" data-revision-url="{% url 'revisar_cierre_jornada' resumen_cuadrilla.jornada.pk %}" method="post">
+        {% csrf_token %}<input type="hidden" name="revision"><input type="hidden" name="pendientes_dispositivo" value="-1">
+        <div class="modal-body"><p id="resumenFinalizarJornada" class="fw-semibold">Comprobando producción…</p>
+            <p class="small">El cierre impedirá añadir entregas y bines a esta cuadrilla durante esta jornada.</p>
+            <p id="avisoFinalizarJornada" class="small text-warning" role="status"></p>
+            <label class="form-check mb-2"><input type="checkbox" class="form-check-input" name="confirmar" required><span class="form-check-label">Confirmo la producción de esta cuadrilla.</span></label>
+            <label class="form-check"><input type="checkbox" class="form-check-input" name="otros_dispositivos" required><span class="form-check-label">Revisé los otros equipos utilizados. El sistema no puede ver sus pendientes.</span></label>
+        </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-success" id="confirmarFinalizarJornada" disabled>Confirmar cierre</button></div>
+        </form>
+    </div></div></div>
+    {% endif %}
+    {% endif %}
+    {% else %}<p class="text-muted">No tienes cuadrillas asignadas. Solicita la asignación a administración.</p>{% endif %}
+</div></div>

@@ -1,0 +1,60 @@
+{% extends 'administracion/base.html' %}
+{% load static %}
+{% block titulo %}Gestión de Cuadrillas - AgroKODIT{% endblock %}
+{% block contenido %}
+<div class="container mt-5 mb-5 gestion-pagina">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+        <h2 class="text-success fw-bold">Gestión de Cuadrillas</h2>
+    </div>
+    {% for message in messages %}<div class="alert alert-success" role="status">{{ message }}</div>{% endfor %}
+    <div id="mensajeCuadrillas" class="alert alert-success" role="status" hidden></div>
+    <div id="errorCuadrillas" class="alert alert-danger" role="alert" hidden></div>
+    <div class="row g-4">
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm border-success">
+                <div class="card-body p-3 p-md-4">
+                    <h3 class="h5 fw-bold text-success">Nueva Cuadrilla</h3>
+                    <p class="small text-muted">Organiza el equipo y asigna a sus responsables.</p>
+                    {% include 'administracion/formulario_cuadrilla.html' with formulario=creacion.formulario cuadrilla_editada=creacion.cuadrilla_editada candidatos=creacion.candidatos seleccionados=creacion.seleccionados unidades_cuarteles=creacion.unidades_cuarteles mapa_unidades_id=creacion.mapa_unidades_id prefijo_integrantes=creacion.prefijo_integrantes %}
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6" id="listaCuadrillas">
+            {% for fila in filas_cuadrillas %}
+            {% include 'administracion/tarjeta_cuadrilla.html' %}
+            {% empty %}<div class="alert alert-warning">Aún no hay cuadrillas. Crea la primera con el formulario.</div>{% endfor %}
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalEditarCuadrilla" tabindex="-1" aria-labelledby="tituloEditarCuadrilla" aria-hidden="true" {% if edicion %}data-abrir="true"{% endif %}>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title h5 text-success fw-bold" id="tituloEditarCuadrilla">Editar cuadrilla</h3>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                {% if edicion %}
+                    {% include 'administracion/formulario_cuadrilla.html' with formulario=edicion.formulario cuadrilla_editada=edicion.cuadrilla_editada candidatos=edicion.candidatos seleccionados=edicion.seleccionados unidades_cuarteles=edicion.unidades_cuarteles mapa_unidades_id=edicion.mapa_unidades_id prefijo_integrantes=edicion.prefijo_integrantes %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{% static 'administracion/js/gestion_cuadrillas.js' %}?v=modal-4"></script>
+{% endblock %}
+{% block modales %}
+<div class="modal fade detalle-gestion" id="modalDetalleCuadrilla" tabindex="-1" aria-labelledby="tituloDetalleCuadrilla" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div><p class="gestion-etiqueta">Detalle de cuadrilla</p><h3 class="modal-title h5" id="tituloDetalleCuadrilla">Cuadrilla</h3></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body"></div>
+            <div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">Cerrar</button></div>
+        </div>
+    </div>
+</div>
+<script defer src="{% static 'administracion/js/detalles_gestion.js' %}"></script>
+{% endblock %}

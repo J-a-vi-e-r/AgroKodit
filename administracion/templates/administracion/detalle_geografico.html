@@ -1,0 +1,49 @@
+{% load presentacion %}
+<div class="modal fade detalle-geografico" id="{{ prefijo }}{{ elemento.pk }}" tabindex="-1" aria-labelledby="titulo{{ prefijo }}{{ elemento.pk }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header align-items-start">
+                <div class="detalle-encabezado">
+                    <span class="detalle-icono"><i class="bi {% if tipo == 'predio' %}bi-signpost-split{% else %}bi-tree{% endif %}" aria-hidden="true"></i></span>
+                    <div>
+                        <p class="gestion-etiqueta">{% if tipo == 'predio' %}Detalle del predio{% else %}Detalle del huerto{% endif %}</p>
+                        <h2 class="modal-title h4 fw-bold" id="titulo{{ prefijo }}{{ elemento.pk }}">{{ elemento.nombre }}</h2>
+                        <p class="detalle-subtitulo mb-0">
+                            {% if tipo == 'predio' %}<i class="bi bi-geo-alt me-1" aria-hidden="true"></i>{{ elemento.ubicacion|default:'Ubicación no registrada' }}
+                            {% else %}<span class="fw-semibold">Predio:</span> {{ elemento.detalle.predio.nombre|default:'Predio no disponible' }}{% endif %}
+                        </p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar detalles"></button>
+            </div>
+            <div class="modal-body">
+                <div class="detalle-resumen" aria-label="Resumen">
+                    {% if tipo == 'predio' %}
+                    <div class="detalle-dato"><i class="bi bi-tree" aria-hidden="true"></i><span>Huertos asociados</span><strong>{{ elemento.detalle.huertos|length }}</strong></div>
+                    <div class="detalle-dato"><i class="bi bi-grid" aria-hidden="true"></i><span>Cuarteles</span><strong>{{ elemento.detalle.cantidad_cuarteles }}</strong></div>
+                    <div class="detalle-dato"><i class="bi bi-bounding-box" aria-hidden="true"></i><span>Superficie de cuarteles</span><strong>{% if elemento.detalle.superficie != None %}{{ elemento.detalle.superficie|cantidad_cl }} <small>ha</small>{% else %}<span class="detalle-sin-dato">No informada</span>{% endif %}</strong>{% if elemento.detalle.superficie != None and elemento.detalle.superficies_faltantes %}<small class="text-muted">Parcial: faltan superficies por informar.</small>{% endif %}</div>
+                    {% else %}
+                    <div class="detalle-dato"><i class="bi bi-basket" aria-hidden="true"></i><span>Unidad de cosecha</span><strong class="detalle-valor-texto">{{ elemento.detalle.unidad }}</strong></div>
+                    <div class="detalle-dato"><i class="bi bi-cash-coin" aria-hidden="true"></i><span>Tarifa actual</span><strong>{{ elemento.tarifa_pago|moneda_cl }}</strong><small class="text-muted">Por unidad de cosecha</small></div>
+                    <div class="detalle-dato"><i class="bi bi-grid" aria-hidden="true"></i><span>Cuarteles</span><strong>{{ elemento.detalle.cantidad_cuarteles }}</strong></div>
+                    {% endif %}
+                </div>
+                <section class="mt-4" aria-labelledby="asociados{{ prefijo }}{{ elemento.pk }}">
+                    <h3 class="h6 fw-bold mb-3" id="asociados{{ prefijo }}{{ elemento.pk }}">{% if tipo == 'predio' %}Huertos asociados{% else %}Cuarteles asociados{% endif %}</h3>
+                    <ul class="detalle-asociados list-unstyled mb-0">
+                        {% if tipo == 'predio' %}
+                        {% for huerto in elemento.detalle.huertos %}
+                        <li class="detalle-asociado"><div><i class="bi bi-tree text-success me-2" aria-hidden="true"></i><span class="fw-semibold">{{ huerto.nombre }}</span></div><span class="detalle-subtitulo">{{ huerto.detalle.cantidad_cuarteles }} cuartel{{ huerto.detalle.cantidad_cuarteles|pluralize:'es' }}</span></li>
+                        {% empty %}<li class="detalle-vacio"><i class="bi bi-tree fs-3" aria-hidden="true"></i><p class="mb-0">Este predio aún no tiene huertos asociados.</p></li>{% endfor %}
+                        {% else %}
+                        {% for cuartel in elemento.detalle.cuarteles %}
+                        <li class="detalle-asociado"><div><i class="bi bi-grid text-success me-2" aria-hidden="true"></i><span class="fw-semibold">{{ cuartel.nombre }}</span></div><span class="detalle-subtitulo">{% if cuartel.superficie_disponible != None %}{{ cuartel.superficie_disponible|cantidad_cl }} ha{% else %}Superficie no informada{% endif %}</span></li>
+                        {% empty %}<li class="detalle-vacio"><i class="bi bi-grid fs-3" aria-hidden="true"></i><p class="mb-0">Este huerto aún no tiene cuarteles asociados.</p></li>{% endfor %}
+                        {% endif %}
+                    </ul>
+                </section>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-success px-4" data-bs-dismiss="modal">Cerrar</button></div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,143 @@
+{% extends 'administracion/base.html' %}
+
+{% block titulo %} Mis Huertos - AgroKODIT {% endblock %}
+
+{% block contenido %}
+<div class="container mt-5 gestion-pagina">
+    {% include 'administracion/avisos_integridad.html' %}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-success fw-bold">Gestión de Huertos</h2>
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevoHuerto">
+            + Nuevo Huerto
+        </button>
+    </div>
+
+    <div class="row" id="listaHuertos">
+        {% for huerto in lista_huertos %} <!-- inyectamos los datos de los huertos -->
+        <div class="col-md-4 mb-4" id="huerto-{{ huerto.pk }}" data-huerto-tarjeta>
+            <div class="card shadow-sm border-success h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h5 class="card-title fw-bold mb-0"><i class="bi bi-tree-fill text-success me-2"></i>{{ huerto.nombre }}</h5>
+                        
+                        {% if huerto.estado_cosecha == 'COSECHADO' %}
+                            <span class="badge bg-success-subtle text-success border border-success">Cosechado</span>
+                        {% elif huerto.estado_cosecha == 'EN_PROCESO' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning">En Proceso</span>
+                        {% else %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger">No Cosechado</span>
+                        {% endif %}
+                    </div>
+
+                    <hr>
+
+                    <p class="card-text text-secondary mb-3">
+                        <strong>Predio:</strong> {{ huerto.predio.nombre }}
+                    </p>
+
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-success w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalDetallesHuerto{{ huerto.id }}" aria-controls="modalDetallesHuerto{{ huerto.id }}">
+                            <i class="bi bi-grid"></i> Ver Detalles
+                        </button>
+
+                        <button type="button" class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalOpcionesHuerto{{ huerto.id }}">
+                            <i class="bi bi-gear"></i> Opciones
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- si no hay huertos -->
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-warning text-center shadow-sm" role="alert">
+                Aún no tienes huertos registrados en el sistema.
+            </div>
+        </div>
+        {% endfor %}   
+    </div>
+</div>
+{% endblock %}
+
+{% block modales %}
+    <div class="modal fade" id="modalNuevoHuerto" tabindex="-1" aria-hidden="true" {% if formulario_creacion %}data-reabrir-creacion{% endif %}>
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-success"><i class="bi bi-tree-fill text-success me-2"></i>Registrar Nuevo Huerto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <form action="{% url 'crear_huerto' %}" method="POST" data-envio-creacion="tradicional" data-revisar-envio="{% url 'huertos' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        {% include 'administracion/errores_creacion.html' %}
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Nombre de Huerto</label>
+                            <input type="text" name="nombre" value="{{ formulario_creacion.nombre.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: Huerto Manzanos Sur" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Seleccionar Predio</label>
+                            <select name="predio_id" class="form-select bg-light" required>
+                                <option value="" selected disabled>-- Elige un predio --</option>
+                                {% for predio in lista_predios %}
+                                    <option value="{{ predio.id }}" {% if formulario_creacion.predio.value|stringformat:'s' == predio.pk|stringformat:'s' %}selected{% endif %}>{{ predio.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success">Guardar Huerto</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% for huerto in lista_huertos %}
+    <div class="modal fade" id="modalOpcionesHuerto{{ huerto.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-tile fw-bold text-secondary"><i class="bi bi-gear-fill me-2"></i>Opciones: {{ huerto.nombre }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" arial-label="Close"></button>
+                </div>
+
+                <form action="{% url 'editar_huerto' huerto.id %}" method="POST">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Nombre del Huerto</label>
+                            <input type="text" name="nombre" class="form-control bg-light" value="{{ huerto.nombre }}" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Estado de Cosecha</label>
+                            <select name="estado_cosecha" class="form-select bg-light">
+                                <option value="NO_INICIADO" {% if huerto.estado_cosecha == 'NO_INICIADO' %}selected{% endif %}>No Cosechado</option>
+                                <option value="EN_PROCESO" {% if huerto.estado_cosecha == 'EN_PROCESO' %}selected{% endif %}>En Proceso</option>
+                                <option value="COSECHADO" {% if huerto.estado_cosecha == 'COSECHADO' %}selected{% endif %}>Cosechado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
+                        <button type="submit" form="eliminar-huerto-{{ huerto.id }}" class="btn btn-outline-danger" formnovalidate>
+                            <i class="bi bi-trash"></i> Eliminar
+                        </button>
+                        <div>
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success">Guardar Cambios</button>
+                        </div>
+                    </div>
+                </form>
+                <form id="eliminar-huerto-{{ huerto.id }}" action="{% url 'eliminar_huerto' huerto.id %}" method="post" data-confirmar-eliminacion data-eliminacion-ajax data-elemento-id="{{ huerto.pk }}" data-tarjeta="huerto-{{ huerto.pk }}" data-nombre="{{ huerto.nombre }}">
+                    {% csrf_token %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% include 'administracion/detalle_geografico.html' with elemento=huerto tipo='huerto' prefijo='modalDetallesHuerto' only %}
+    {% endfor %}
+{% endblock %}

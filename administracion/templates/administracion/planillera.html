@@ -1,0 +1,105 @@
+{% extends 'administracion/base.html' %}
+{% load static %}
+{% block titulo %}Planillera/o - AgroKODIT{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/planillera.css' %}?v=reportes-1"><link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-2">{% endblock %}
+{% block clase_body %}planillera-ui{% endblock %}
+{% block contenido %}
+<div class="container py-4 py-md-5 planillera-page">
+    <div class="row justify-content-center">
+        <div class="col-12 planillera-contenido">
+            <header class="cabecera-cosecha"><span class="etiqueta-jornada">Jornada de cosecha</span><h2>Registro rápido</h2><span class="visually-hidden">Panel de Planillera/o</span></header>
+            <div class="planillera-distribucion">
+            <aside class="planillera-jornada" aria-label="Estado de jornada">{% include 'administracion/jornada_offline.html' %}</aside>
+            <div class="planillera-operacion">
+            {% for message in messages %}
+            <div class="alert alert-success" role="status">{{ message }}</div>
+            {% endfor %}
+            <ul class="nav nav-pills planillera-tabs mb-3" role="tablist" aria-label="Registro de cosechas">
+                <li class="nav-item" role="presentation"><button class="nav-link {% if not pestana_cuadrillas %}active{% endif %}" id="entregas-tab" data-bs-toggle="tab" data-bs-target="#entregas-panel" type="button" role="tab" aria-controls="entregas-panel" aria-selected="{% if pestana_cuadrillas %}false{% else %}true{% endif %}">Entregas</button></li>
+                {% if not offline_publica %}<li class="nav-item" role="presentation"><button class="nav-link {% if pestana_cuadrillas %}active{% endif %}" id="cuadrillas-tab" data-bs-toggle="tab" data-bs-target="#cuadrillas-panel" type="button" role="tab" aria-controls="cuadrillas-panel" aria-selected="{% if pestana_cuadrillas %}true{% else %}false{% endif %}">Bines</button></li>{% endif %}
+            </ul>
+            <div class="tab-content">
+            <div class="tab-pane {% if not pestana_cuadrillas %}show active{% endif %}" id="entregas-panel" role="tabpanel" aria-labelledby="entregas-tab">
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-body p-3 p-md-4">
+                    <form method="post" action="{% url 'planillera' %}" id="formRegistroCosecha" data-envio-creacion="gestionado">
+                        {% if not offline_publica %}{% csrf_token %}{% endif %}
+                        {{ formulario.entrega_uuid }}
+                        {{ formulario.trabajador_qr }}
+                        {% for error in formulario.trabajador_qr.errors %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endfor %}
+                        <div class="registro-distribucion">
+                        <div class="registro-captura">
+                        <div class="lector-principal mb-3" id="lectorQR" data-url="{% url 'identificar_qr' %}">
+                            <button type="button" id="iniciarQR" class="btn btn-success"><i class="bi bi-qr-code-scan me-2" aria-hidden="true"></i>Escanear QR</button>
+                            <button type="button" id="detenerQR" class="btn btn-outline-secondary" hidden>Detener cámara</button>
+                            <button type="button" id="cancelarLecturaQR" class="btn btn-outline-secondary" hidden>Cancelar y volver a escanear</button>
+                            <video id="videoQR" class="w-100 mt-2" playsinline muted hidden></video>
+                            <p id="mensajeQR" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+                        </div>
+                        {% for error in formulario.non_field_errors %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endfor %}
+                        {% for error in formulario.entrega_uuid.errors %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endfor %}
+                        <details class="opciones-registro mb-3" id="registroManualCosecha" data-buscar="{% url 'buscar_trabajador_jornada' %}" {% if formulario.trabajador.errors or formulario.trabajador_qr.errors %}open{% endif %}>
+                            <summary><i class="bi bi-person-search me-2" aria-hidden="true"></i>Buscar trabajador</summary>
+                            <div class="contenido-opciones">
+                            <label for="buscarTrabajadorTexto" class="form-label fw-semibold">Nombre o RUT</label>
+                            <div class="input-group">
+                                <input id="buscarTrabajadorTexto" type="search" class="form-control" autocomplete="off" spellcheck="false" placeholder="Nombre o RUT completo" aria-describedby="estadoBusquedaTrabajador">
+                                <button type="button" id="buscarTrabajadorBoton" class="btn btn-outline-success">Buscar</button>
+                            </div>
+                            <p id="estadoBusquedaTrabajador" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+                            <div id="resultadosBusquedaTrabajador" class="list-group mt-2" aria-label="Trabajadores encontrados"></div>
+                            <details class="mt-2"><summary>Seleccionar de la lista</summary><div class="pt-2">
+                            <label for="{{ formulario.trabajador.id_for_label }}" class="form-label fw-semibold">Trabajador</label>
+                            {{ formulario.trabajador }}
+                            <a id="verQR" class="btn btn-sm btn-outline-success mt-2" target="_blank" rel="noopener" hidden>Ver QR</a>
+                            {% for error in formulario.trabajador.errors %}<div class="text-danger small" role="alert">{{ error }}</div>{% endfor %}
+                            </div></details>
+                            </div>
+                        </details>
+                        </div>
+                        <div class="registro-confirmacion">
+                        <div id="resumenHuerto" class="trabajador-reconocido mb-3" aria-live="polite" hidden>
+                            <p class="nombre-reconocido"><i class="bi bi-person-check me-2" aria-hidden="true"></i><span id="nombreTrabajadorEntrega"></span></p>
+                            <p class="mb-1" id="filaCuadrillaEntrega" hidden><strong>Cuadrilla:</strong> <span id="cuadrillaEntrega"></span></p>
+                            <p class="mb-1"><strong>Cuartel:</strong> <span id="cuartelEntrega"></span></p>
+                            <details class="asignacion-secundaria"><summary>Ver asignación</summary>
+                            <p class="mb-1"><strong>Predio:</strong> <span id="predioEntrega"></span></p>
+                            <p class="mb-1"><strong>Huerto:</strong> <span id="huertoEntrega"></span></p>
+                            <p class="mb-0"><strong>Unidad y tarifa:</strong> <span id="tarifaEntrega"></span></p>
+                            </details>
+                        </div>
+                        <div class="mb-3" id="campoCantidadCosecha">
+                            <label for="{{ formulario.cantidad.id_for_label }}" class="form-label fw-semibold">Cantidad</label>
+                            {{ formulario.cantidad }}
+                            {% for error in formulario.cantidad.errors %}<div class="text-danger small" role="alert">{{ error }}</div>{% endfor %}
+                            <div class="form-text" id="ayudaCantidadCosecha">Usa la unidad asignada.</div>
+                        </div>
+                        <button type="submit" class="btn btn-success btn-lg w-100 fw-bold" id="botonRegistrarCosecha"><i class="bi bi-check-circle me-2"></i>Registrar entrega</button>
+                        <div id="errorRegistroCosecha" class="alert alert-danger mt-3" role="alert" hidden>
+                            <p id="explicacionRegistroCosecha" class="mb-1"></p>
+                            <details><summary>Ver motivo</summary><p id="detalleSeguroRegistro" class="small mb-0"></p></details>
+                        </div>
+                        </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            </div>
+            <div class="tab-pane {% if pestana_cuadrillas %}show active{% endif %}" id="cuadrillas-panel" role="tabpanel" aria-labelledby="cuadrillas-tab">
+                {% if not offline_publica %}{% include 'administracion/cuadrillas_planillera.html' %}{% endif %}
+            </div>
+            </div>
+            </div>
+            </div>
+        </div>
+    </div>
+</div>
+{{ datos_trabajadores|json_script:'datosTrabajadoresCosecha' }}
+<script src="{% static 'administracion/js/formato_rut.js' %}?v=busqueda-2"></script>
+<script src="{% static 'administracion/js/planillera.js' %}?v=reportes-1"></script>
+<script src="{% static 'administracion/vendor/jsQR.js' %}"></script>
+<script src="{% static 'administracion/js/lector_qr.js' %}?v=camara-1"></script>
+<script src="{% static 'administracion/js/cuadrillas.js' %}?v=creacion-1"></script>
+<script src="{% static 'administracion/js/jornada_offline.js' %}?v=sesion-1"></script>
+{% if reportes_preparados %}<script src="{% static 'administracion/js/reportes_jornada.js' %}?v=reportes-1"></script>{% endif %}
+{% endblock %}

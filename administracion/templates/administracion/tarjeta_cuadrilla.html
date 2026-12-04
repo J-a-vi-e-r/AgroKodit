@@ -1,0 +1,13 @@
+<div class="card shadow-sm border-success mb-3 cuadrilla-tarjeta" id="cuadrilla-{{ fila.cuadrilla.pk }}">
+    <div class="card-body">
+        <h3 class="h5 fw-bold text-success"><i class="bi bi-people-fill me-2"></i>{{ fila.cuadrilla.nombre }}</h3>
+        <p class="mb-1"><strong>Cuartel:</strong> {{ fila.cuadrilla.cuartel.nombre }} · {{ fila.cuadrilla.cuartel.huerto.nombre }}</p>
+        <p class="mb-2"><strong>Pago:</strong> {{ fila.cuadrilla.get_modalidad_pago_display }}</p>
+        <p class="cuadrilla-integrantes"><i class="bi bi-people me-1" aria-hidden="true"></i><strong>{{ fila.miembros|length }}</strong> integrante{{ fila.miembros|length|pluralize }}</p>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-success btn-sm flex-fill" data-detalle-cuadrilla data-nombre="{{ fila.cuadrilla.nombre }}" data-bs-toggle="modal" data-bs-target="#modalDetalleCuadrilla" aria-haspopup="dialog" aria-controls="modalDetalleCuadrilla"><i class="bi bi-eye me-1" aria-hidden="true"></i>Ver detalles</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm flex-fill editar-cuadrilla" data-editar-url="{% url 'editar_cuadrilla' fila.cuadrilla.pk %}" aria-haspopup="dialog" aria-controls="modalEditarCuadrilla"><i class="bi bi-gear me-1" aria-hidden="true"></i>Editar</button>
+        </div>
+        <template class="contenido-detalle-cuadrilla">{% include 'administracion/detalle_gestion_cuadrilla.html' %}</template>
+    </div>
+</div>

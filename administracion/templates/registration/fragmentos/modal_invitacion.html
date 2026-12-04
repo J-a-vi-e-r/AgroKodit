@@ -1,0 +1,20 @@
+<dialog id="modalTuInvitacion" class="modal-invitacion" closedby="closerequest" aria-labelledby="tituloModalInvitacion" aria-describedby="descripcionModalInvitacion">
+    <header class="modal-invitacion-cabecera">
+        <div><p class="codigo-antetitulo mb-1">Paso 1 de 2</p><h2 id="tituloModalInvitacion">Tu invitación</h2></div>
+    </header>
+    <p id="descripcionModalInvitacion" class="codigo-ayuda mb-3">Pega el código completo de tu invitación.</p>
+    <form id="comprobarInvitacion" method="post" action="{% url 'comprobar_invitacion' %}" data-texto-envio="Comprobando…">
+        {% csrf_token %}
+        <div id="camposPrimeraEtapa"></div>
+        <p id="ayudaRutInvitacion" class="codigo-ayuda mb-3">Debe coincidir con el indicado en la invitación.</p>
+        <p id="errorComprobacionInvitacion" class="alert alert-danger small" role="alert" hidden></p>
+        <div class="acciones-invitacion">
+            <a id="cancelarInvitacion" href="{% url 'login' %}" class="btn btn-outline-secondary">Volver al inicio de sesión</a>
+            <button id="continuarInvitacion" type="submit" class="btn btn-success">Continuar</button>
+        </div>
+    </form>
+</dialog>
+<div id="invitacionComprobada" class="invitacion-comprobada mb-3" hidden>
+    <span><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>Invitación comprobada<br><small class="codigo-ayuda">Se comprobará nuevamente al crear tu cuenta.</small></span>
+    <button id="cambiarInvitacion" type="button" class="btn btn-link text-success">Cambiar invitación</button>
+</div>

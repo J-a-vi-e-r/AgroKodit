@@ -1,0 +1,32 @@
+<section class="historial-grafico" id="graficoHistorial" data-fecha="{{ fecha_historial|date:'Y-m-d' }}" aria-labelledby="tituloGraficoHistorial">
+    <header class="historial-grafico-cabecera">
+        <h2 id="tituloGraficoHistorial">Ganancias de 7 días</h2>
+        <span>{{ grafico.desde|date:'j M' }} – {{ grafico.hasta|date:'j M Y' }}</span>
+    </header>
+    <p class="historial-ayuda">El día elegido y sus seis anteriores.</p>
+    <figure aria-describedby="notaGraficoHistorial">
+        <div class="historial-zona-grafico">
+            <div class="historial-escala" aria-hidden="true"><span>{{ grafico.maximo }}</span><span>{{ grafico.base }}</span></div>
+            <div class="historial-barras" role="group" aria-label="Elegir un día para consultar sus entregas">
+                {% for dia in grafico.dias %}
+                {% if dia.disponible %}<a class="historial-barra{% if not dia.actividad %} sin-actividad{% endif %}{% if dia.actividad and dia.total == None %} por-confirmar{% endif %}{% if dia.seleccionado %} seleccionada{% endif %}"
+                    href="?mes={{ dia.fecha|date:'Y-m' }}&amp;fecha={{ dia.fecha|date:'Y-m-d' }}#resumenHistorial"
+                    data-grafico-fecha="{{ dia.fecha|date:'Y-m-d' }}" data-vista-fecha="{{ dia.fecha|date:'l j F Y' }}"
+                    data-vista-importe="{{ dia.importe }}" data-vista-estado="{{ dia.estado }}" data-parcial="{{ dia.parcial|yesno:'si,no' }}"
+                    aria-label="{{ dia.fecha|date:'j F Y' }}. {{ dia.importe }}. {{ dia.estado }}"{% if dia.seleccionado %} aria-current="true"{% endif %} style="--alto:{{ dia.alto }}%">
+                    <span class="historial-poste" aria-hidden="true"><span class="historial-importe">
+                        <span class="historial-segmento-provisional" style="height:{{ dia.alto_provisional }}%"></span>
+                        <span class="historial-segmento-confirmado" style="height:{{ dia.alto_confirmada }}%"></span>
+                    </span>{% if dia.actividad and dia.total == None %}<span class="historial-sin-monto">?</span>{% elif dia.parcial %}<span class="historial-sin-monto">*</span>{% elif dia.actividad and dia.total == 0 %}<span class="historial-sin-monto">$0</span>{% endif %}</span>
+                    <span class="historial-rotulo-dia">{{ dia.fecha|date:'j' }}</span><span class="historial-rotulo-semana">{{ dia.fecha|date:'D' }}</span>
+                </a>{% else %}<span class="historial-barra no-disponible" aria-disabled="true" aria-label="{{ dia.fecha|date:'j F Y' }}. No disponible"><span class="historial-poste" aria-hidden="true">—</span><span class="historial-rotulo-dia">{{ dia.fecha|date:'j' }}</span><span class="historial-rotulo-semana">No disponible</span></span>{% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        <figcaption class="historial-leyenda-grafico"><span><i class="muestra-confirmada" aria-hidden="true"></i>Confirmada</span><span><i class="muestra-provisional" aria-hidden="true"></i>Provisional</span><span>? Por confirmar</span><span>* Parcial</span></figcaption>
+    </figure>
+    {% with dia=grafico.dias|last %}<div class="historial-lectura-grafico" aria-live="polite" aria-atomic="true">
+        <span id="vistaFechaHistorial">{{ dia.fecha|date:'l j F Y' }}</span><strong id="vistaImporteHistorial">{{ dia.importe }}</strong><span id="vistaEstadoHistorial">{{ dia.estado }}</span>
+    </div>{% endwith %}
+    <p class="historial-ayuda" id="notaGraficoHistorial">Las ganancias no acreditan pagos realizados.</p>
+</section>

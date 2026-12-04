@@ -1,0 +1,16 @@
+{% load presentacion %}
+<details id="registrosCuadrilla" class="detalle-cuadrilla mt-3"><summary>Trabajadores y ganancias</summary><div class="contenido-opciones">
+    <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Trabajador</th><th>Producción</th><th>{% if resumen_cuadrilla.colectiva and not resumen_cuadrilla.cerrada %}Reparto provisional{% else %}Ganancia confirmada{% endif %}</th></tr></thead><tbody>
+    {% for fila in resumen_cuadrilla.reparto %}<tr><td>{{ fila.nombre }}</td><td>{% for unidad in fila.unidades %}<span class="unidad-separada">{{ unidad.cantidad|cantidad_cl }} {{ unidad.unidad|unidad_cosecha:unidad.cantidad }}</span>{% endfor %}</td><td>{{ fila.monto|moneda_cl }}{% if fila.pendientes_tarifa %}<small class="d-block text-warning">Más tarifas por confirmar</small>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="3">Sin entregas registradas hoy.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div></details>
+<details class="detalle-cuadrilla mt-2"><summary>Entregas de hoy</summary><div class="contenido-opciones">
+    <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Hora</th><th>Trabajador</th><th>Cantidad</th><th>Tarifa histórica</th><th>Ganancia</th></tr></thead><tbody>
+    {% for registro in resumen_cuadrilla.registros %}<tr><td>{% if registro.hora %}{{ registro.hora|date:'H:i:s' }}{% else %}Sin hora histórica{% endif %}</td><td>{{ registro.nombre }}</td><td>{{ registro.cantidad|cantidad_cl }} {{ registro.unidad|unidad_cosecha:registro.cantidad }}</td><td>{{ registro.tarifa|moneda_cl }}</td><td>{% if resumen_cuadrilla.colectiva %}Aporte al reparto{% else %}{{ registro.monto|moneda_cl }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5">Sin entregas registradas hoy.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div></details>
+<details class="detalle-cuadrilla mt-2"><summary>Bines de hoy</summary><div class="contenido-opciones"><ul class="list-group list-group-flush">
+    {% for bin in resumen_cuadrilla.bines %}<li class="list-group-item">{{ bin.registrada_en|date:'H:i:s' }} · 1 bin · {% if resumen_cuadrilla.colectiva %}{{ bin.tarifa_aplicada|moneda_cl }}{% else %}Solo producción{% endif %}</li>{% empty %}<li class="list-group-item">Sin bines registrados.</li>{% endfor %}
+</ul></div></details>

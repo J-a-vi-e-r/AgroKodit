@@ -1,0 +1,121 @@
+{% extends 'administracion/base.html' %}
+
+{% block titulo %} Mis Predios - AgroKODIT {% endblock %}
+
+{% block contenido %}
+<div class="container mt-5 gestion-pagina">
+    {% include 'administracion/avisos_integridad.html' %}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-success fw-bold">Gestión de Predios</h2>
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevoPredio">
+            + Nuevo Predio
+        </button>
+    </div>
+
+    <div class="row">
+        {% for predio in lista_predios %}
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-success h-100">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold"><i class="bi bi-signpost-split text-success me-2"></i>{{ predio.nombre }}</h5>
+                    <hr>
+                    <p class="card-text text-secondary">
+                        <strong>Ubicación:</strong> {{ predio.ubicacion }}
+                    </p>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="button" class="btn btn-outline-success w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalDetallesPredio{{ predio.id }}" aria-controls="modalDetallesPredio{{ predio.id }}">
+                            <i class="bi bi-eye"></i> Ver Detalles
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ predio.id }}">
+                            <i class="bi bi-gear"></i> Opciones
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- si la base de datos esta vacia -->
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-warning text-center shadow-sm" role="start">
+                Aún no tienes predios registrados en el sistema.
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block modales %}
+    <div class="modal fade" id="modalNuevoPredio" tabindex="-1" aria-hidden="true" {% if formulario_creacion %}data-reabrir-creacion{% endif %}>
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-success"><i class="bi bi-signpost-split text-success me-2"></i>Registrar Nuevo Predio</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                
+                <form action="{% url 'crear_predio' %}" method="POST" data-envio-creacion="tradicional" data-revisar-envio="{% url 'predios' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        {% include 'administracion/errores_creacion.html' %}
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Nombre del Predio</label>
+                            <input type="text" name="nombre" value="{{ formulario_creacion.nombre.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: Fundo Los Rosales" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Ubicación</label>
+                            <input type="text" name="ubicacion" value="{{ formulario_creacion.ubicacion.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: Sector Norte, Lote 4" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success">Guardar Predio</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% for predio in lista_predios %}
+    <div class="modal fade" id="modalOpciones{{ predio.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-secondary"><i class="bi bi-gear-fill me-2"></i>Opciones: {{ predio.nombre }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" arial-label="Close"></button>
+                </div>
+
+                <form action="{% url 'editar_predio' predio.id %}" method="POST">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Nombre del Predio</label>
+                            <input type="text" name="nombre" class="form-control bg-light" value="{{ predio.nombre }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-bold">Ubicación</label>
+                            <input type="text" name="ubicacion" class="form-control bg-light" value="{{ predio.ubicacion }}" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
+                        <button type="submit" form="eliminar-predio-{{ predio.id }}" class="btn btn-outline-danger" formnovalidate>
+                            <i class="bi bi-trash"></i> Eliminar    
+                        </button>
+                        <div>
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success">Guardar Cambios</button>
+                        </div>
+                    </div>
+                </form>
+                <form id="eliminar-predio-{{ predio.id }}" action="{% url 'eliminar_predio' predio.id %}" method="post" data-confirmar-eliminacion data-nombre="{{ predio.nombre }}">
+                    {% csrf_token %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% include 'administracion/detalle_geografico.html' with elemento=predio tipo='predio' prefijo='modalDetallesPredio' only %}
+    {% endfor %}
+{% endblock %}

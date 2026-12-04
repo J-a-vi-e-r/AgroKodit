@@ -1,0 +1,6 @@
+{% if formulario_creacion.errors %}
+<div class="alert alert-danger" role="alert">
+    {% for error in formulario_creacion.non_field_errors %}<p class="mb-1">{{ error }}</p>{% endfor %}
+    {% for campo in formulario_creacion %}{% for error in campo.errors %}<p class="mb-1">{{ campo.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+</div>
+{% endif %}

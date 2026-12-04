@@ -1,0 +1,8 @@
+{% load static %}
+<section class="card shadow-sm p-3 p-md-4 mx-auto mb-4 text-center qr-personal" id="miQR" data-url="{% url 'mi_qr_datos' %}" data-publica="{{ offline_qr|yesno:'si,no' }}">
+    <h2 class="h4 text-success qr-titulo">Mi QR permanente</h2>
+    <div class="qr-codigo"><div id="miCodigoQR" role="img" aria-label="Mi identificador QR permanente" style="width:100%;max-width:320px;aspect-ratio:1;margin:auto;background:white"></div></div>
+    <div class="qr-ayuda"><p class="small mb-2">Muestra este código a la planillera para identificarte.</p>
+    <p id="estadoMiQR" class="small text-muted" role="status" aria-live="polite">Comprobando mi QR…</p></div>
+</section>
+<script src="{% static 'administracion/vendor/qrcode.js' %}"></script>

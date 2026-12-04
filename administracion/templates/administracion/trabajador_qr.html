@@ -1,0 +1,19 @@
+{% extends 'administracion/base.html' %}
+{% load static %}
+{% block titulo %}QR del trabajador - AgroKODIT{% endblock %}
+{% block contenido %}
+<style>@media print {body * {visibility:hidden} #tarjetaQR, #tarjetaQR * {visibility:visible} #tarjetaQR {position:absolute;left:0;top:0;width:100%} .accionesQR {display:none}} #codigoQR svg {max-width:100%;height:auto;width:280px}</style>
+<div class="container py-4 text-center">
+    <div id="tarjetaQR" class="card shadow-sm mx-auto p-4" style="max-width:420px">
+        <h2 class="text-success">AgroKODIT</h2>
+        <p class="fw-bold">{{ perfil_qr.usuario.get_full_name|default:'Trabajador' }}</p>
+        <div id="codigoQR" role="img" aria-label="Código QR del trabajador"></div>
+        <p class="small text-muted mt-3">Identificador permanente de trabajador. No permite iniciar sesión.</p>
+    </div>
+    <button type="button" class="btn btn-success mt-3 accionesQR" id="imprimirQR">Imprimir QR</button>
+    <p id="errorQR" class="text-danger" role="alert"></p>
+</div>
+{{ perfil_qr.qr_uuid|json_script:'identificadorQR' }}
+<script src="{% static 'administracion/vendor/qrcode.js' %}"></script>
+<script src="{% static 'administracion/js/imprimir_qr.js' %}"></script>
+{% endblock %}

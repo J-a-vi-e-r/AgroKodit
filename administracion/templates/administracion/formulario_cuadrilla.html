@@ -1,0 +1,57 @@
+<form id="{% if cuadrilla_editada %}formEditarCuadrilla{% else %}formCuadrilla{% endif %}" class="gestionCuadrilla" method="post" action="{% if cuadrilla_editada %}{% url 'editar_cuadrilla' cuadrilla_editada.pk %}{% else %}{% url 'cuadrillas' %}{% endif %}" {% if not cuadrilla_editada %}data-envio-creacion="tradicional" data-reintento-seguro="si" data-revisar-envio="{% url 'cuadrillas' %}"{% endif %}>
+    {% csrf_token %}
+    {{ unidades_cuarteles|json_script:mapa_unidades_id }}
+    {% for error in formulario.non_field_errors %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endfor %}
+    {% for campo in formulario %}
+        {% if campo.is_hidden %}{{ campo }}{% elif campo.name != 'trabajadores' %}
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+            {{ campo }}
+            {% if campo.name == 'cuartel' %}
+            <p class="cuadrilla-ayuda" id="{{ prefijo_integrantes }}_ayuda_cuartel" data-ayuda-campo="cuartel">Los integrantes deben pertenecer a este cuartel.</p>
+            {% elif campo.name == 'modalidad_pago' %}
+            <p class="cuadrilla-ayuda" id="{{ prefijo_integrantes }}_ayuda_modalidad_pago" data-ayuda-campo="modalidad_pago">
+                <span data-ayuda-pago="INDIVIDUAL" {% if formulario.modalidad_pago.value == 'COLECTIVO_BIN' %}hidden{% endif %}>Cada trabajador cobra sus entregas. Los bines son solo producción.</span>
+                <span data-ayuda-pago="COLECTIVO_BIN" {% if formulario.modalidad_pago.value != 'COLECTIVO_BIN' %}hidden{% endif %}>El valor de los bines se reparte según los capachos aportados. Requiere un huerto por BIN.</span>
+            </p>
+            <div class="alert alert-warning small avisoModalidad mt-2 mb-0" role="alert" hidden>El pago colectivo necesita un huerto con tarifa por BIN. Selecciona otro cuartel o utiliza pago individual.</div>
+            {% elif campo.name == 'planillera' %}
+            <p class="cuadrilla-ayuda" id="{{ prefijo_integrantes }}_ayuda_planillera" data-ayuda-campo="planillera">Registra las entregas y los bines del equipo.</p>
+            {% elif campo.name == 'jefe' %}
+            <p class="cuadrilla-ayuda" id="{{ prefijo_integrantes }}_ayuda_jefe" data-ayuda-campo="jefe">Consulta los integrantes y la producción de esta cuadrilla.</p>
+            {% if not formulario.asignaciones_habilitadas %}<div class="alert alert-warning small mt-2">La asignación de jefes aún no está habilitada. Las demás funciones siguen disponibles.</div>{% endif %}
+            {% endif %}
+            {% for error in campo.errors %}<div class="text-danger small" role="alert">{{ error }}</div>{% endfor %}
+        </div>
+        {% endif %}
+    {% endfor %}
+    <fieldset class="mb-3">
+        <legend class="form-label fs-6 fw-semibold">Trabajadores</legend>
+        <p class="cuadrilla-ayuda mb-2">Selecciona un cuartel. Solo puedes incorporar trabajadores activos, sin otra cuadrilla y de ese cuartel.</p>
+        {% if cuadrilla_editada %}<p class="cuadrilla-ayuda mb-2">Los integrantes actuales inactivos se conservan hasta que decidas retirarlos.</p>{% endif %}
+        {% for error in formulario.trabajadores.errors %}<div class="text-danger small" role="alert">{{ error }}</div>{% endfor %}
+        <div class="border rounded bg-light p-3" style="max-height:280px;overflow:auto">
+            {% for candidato in candidatos %}
+            <div class="form-check mb-2 candidatoCuadrilla" data-cuartel="{{ candidato.cuartel_id }}">
+                <input class="form-check-input" type="checkbox" name="trabajadores" value="{{ candidato.valor }}" id="{{ prefijo_integrantes }}_integrante_{{ forloop.counter }}" {% if candidato.valor in seleccionados %}checked{% endif %}>
+                <label class="form-check-label" for="{{ prefijo_integrantes }}_integrante_{{ forloop.counter }}">{{ candidato.trabajador.usuario.get_full_name|default:candidato.trabajador.rut_formateado }} <span class="small text-muted">· {{ candidato.trabajador.rut_formateado }} · {{ candidato.trabajador.cuartel_asignado.nombre|default:'Sin cuartel' }}{% if not candidato.trabajador.usuario.is_active %} · Inactivo (asignación conservada){% endif %}</span></label>
+            </div>
+            {% empty %}<p class="small text-muted mb-0">No hay trabajadores disponibles para asignar.</p>{% endfor %}
+            <p class="small text-muted mb-0 sinCandidatosCuadrilla" hidden>No hay trabajadores disponibles para este cuartel.</p>
+        </div>
+    </fieldset>
+    {% if cuadrilla_editada %}<p class="cuadrilla-condicion">Si hoy hay actividad, cambia el cuartel o la modalidad en una jornada nueva.</p>{% endif %}
+    <details class="cuadrilla-como-funciona mb-3">
+        <summary>Cómo funciona</summary>
+        <div>
+            <p>La planillera registra entregas y bines. El jefe consulta la producción de su cuadrilla.</p>
+            <p>En pago individual, los bines no añaden otro pago. En pago colectivo, el reparto se confirma al cerrar la jornada.</p>
+            {% if cuadrilla_editada %}<p>Las entregas, modalidades de jornadas anteriores, tarifas y QR históricos se conservan.</p>{% endif %}
+        </div>
+    </details>
+    <div class="alert alert-danger errorGuardarCuadrilla" role="alert" hidden></div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if cuadrilla_editada %}<button class="btn btn-light" type="button" data-bs-dismiss="modal">Cancelar</button>{% endif %}
+        <button class="btn btn-success" type="submit">{% if cuadrilla_editada %}Guardar cambios{% else %}Crear cuadrilla{% endif %}</button>
+    </div>
+</form>

@@ -1,0 +1,5 @@
+{% load presentacion %}
+{% for dato in produccion %}
+<div class="unidad-produccion" data-unidad="{{ dato.unidad }}"><strong>{{ dato.cantidad|cantidad_cl }}</strong> <span>{{ dato.unidad|unidad_cosecha:dato.cantidad }}</span></div>
+{% if dato.aportes %}<p class="small text-muted mb-1">{{ dato.aportes|cantidad_cl }} {{ dato.unidad|unidad_cosecha:dato.aportes }} como aportes colectivos.</p>{% endif %}
+{% empty %}<p class="unidad-produccion mb-0"><strong>0</strong> entregas</p>{% endfor %}

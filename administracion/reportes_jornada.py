@@ -1,0 +1,255 @@
+"""Reportes preparados para activación explícita después de verificar 0018."""
+import hashlib
+import json
+from decimal import Decimal
+
+from django.conf import settings
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection
+from django.utils import timezone
+
+from .models import ReporteJornada, JornadaCuadrilla, RegistroCosecha, BinCuadrilla, Trabajador
+from .permisos import es_planillera, es_administrador_lectura as es_administrador
+from .servicios_cuadrillas import cerrar_jornada, resumen_jornada
+
+SAL_REVISION = 'agrokodit.reporte.cierre.v1'
+
+
+def habilitados():
+    # No consultar la colección nueva mientras la función esté apagada.
+    return getattr(settings, 'COSECHA_REPORTES_ACTIVOS', False) is True
+
+
+def comprobar_esquema():
+    if not habilitados():
+        raise ValidationError('Los reportes aún no están activados. El cierre actual sigue disponible.')
+    tabla = ReporteJornada._meta.db_table
+    if tabla not in connection.introspection.table_names():
+        raise ValidationError('Primero aplica y verifica 0018 en el entorno autorizado.')
+    if connection.vendor == 'djongo':
+        esquema = connection.connection['__schema__'].find_one({'name': tabla})
+        if not esquema or any(esquema.get('fields', {}).get(f.column, {}).get('type_code') != f.db_type(connection)
+                              for f in ReporteJornada._meta.concrete_fields):
+            raise ValidationError('Los metadatos de reportes están incompletos. No actives el cierre nuevo.')
+        indices = connection.connection[tabla].index_information().values()
+        if not any(i.get('unique') and i.get('key') == [('jornada_id', 1)] and not i.get('sparse')
+                   and not i.get('partialFilterExpression') for i in indices):
+            raise ValidationError('Falta verificar el índice único completo por jornada.')
+
+
+def _canonical(datos):
+    return json.dumps(datos, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def _huella(texto):
+    return hashlib.sha256(texto.encode('utf-8')).hexdigest()
+
+
+def jornada_asignada(usuario, jornada_id):
+    if not es_planillera(usuario):
+        raise PermissionDenied('Esta operación corresponde a Planillera/o.')
+    jornada = JornadaCuadrilla.objects.filter(pk=jornada_id).first()
+    if jornada is None or jornada.cuadrilla.planillera_id != usuario.pk:
+        raise PermissionDenied('La jornada no corresponde a tus cuadrillas.')
+    return jornada
+
+
+def construir_instantanea(jornada, resumen=None):
+    """Solo leer: los importes proceden del servicio existente, sin guardar pagos."""
+    resumen = resumen or resumen_jornada(jornada)
+    registros = list(RegistroCosecha.objects.filter(jornada_cuadrilla_id=jornada.pk))
+    personas = {t.pk: t for t in Trabajador.objects.filter(pk__in=list({r.trabajador_id for r in registros}))}
+    cuadrilla = jornada.cuadrilla
+    cuartel = cuadrilla.cuartel
+    huerto = cuartel.huerto
+    entregas = []
+    for registro in sorted(registros, key=lambda r: str(r.entrega_uuid)):
+        if not Decimal(str(registro.cantidad)).is_finite() or registro.cantidad <= 0:
+            raise ValidationError('Hay cantidades históricas por revisar; no se puede confirmar el reporte.')
+        trabajador = personas[registro.trabajador_id]
+        entregas.append({'uuid': str(registro.entrega_uuid), 'trabajador_qr': str(trabajador.qr_uuid),
+            'nombre': trabajador.usuario.get_full_name() or 'Nombre no disponible', 'fecha': registro.fecha.isoformat(),
+            'capturada_en': registro.registrada_en.isoformat() if registro.registrada_en else None,
+            'cuartel_id': registro.cuartel_id, 'cantidad': str(registro.cantidad),
+            'unidad': registro.unidad_aplicada, 'tarifa': registro.tarifa_aplicada})
+    reparto = [{'trabajador_qr': str(personas[f['trabajador_id']].qr_uuid),
+                'nombre': personas[f['trabajador_id']].usuario.get_full_name() or 'Nombre no disponible',
+                'monto': str(f['monto']), 'pendientes_tarifa': f['pendientes_tarifa'],
+                'unidades': [{'unidad': u['unidad'], 'cantidad': str(u['cantidad'])}
+                             for u in sorted(f['unidades'], key=lambda u: u['unidad'] or '')]}
+               for f in resumen['reparto']]
+    bines = [{'uuid': str(b.pk), 'registrada_en': b.registrada_en.isoformat(),
+              'planillera_id': b.planillera_id, 'tarifa': b.tarifa_aplicada}
+             for b in sorted(BinCuadrilla.objects.filter(jornada_id=jornada.pk), key=lambda b: str(b.pk))]
+    return {'version': 1, 'jornada': str(jornada.pk), 'fecha': jornada.fecha.isoformat(), 'zona_horaria': 'America/Santiago',
+        'cuadrilla': {'uuid': str(cuadrilla.pk), 'nombre': cuadrilla.nombre}, 'modalidad': jornada.modalidad_pago,
+        # Esta ubicación se conoce al cierre; no inventar ubicaciones de captura desconocidas.
+        'ubicacion_al_cierre': {'predio_id': huerto.predio_id, 'predio': huerto.predio.nombre,
+            'huerto_id': huerto.pk, 'huerto': huerto.nombre, 'cuartel_id': cuartel.pk, 'cuartel': cuartel.nombre},
+        'entregas': entregas, 'bines': bines, 'reparto': reparto,
+        'total': str(resumen['total'] if resumen['colectiva'] else resumen['total_individual']),
+        'entregas_registradas': len(entregas), 'trabajadores_con_entregas': len(personas),
+        'pendientes_tarifa': resumen['pendientes_tarifa']}
+
+
+def preparar_revision(usuario, jornada_id):
+    comprobar_esquema()
+    jornada = jornada_asignada(usuario, jornada_id)
+    if jornada.cerrada_en:
+        raise ValidationError('Esta jornada ya está cerrada. Consulta Mis reportes; los cierres antiguos sin instantánea no se reconstruyen automáticamente.')
+    if jornada.fecha != timezone.localdate():
+        raise ValidationError('El cierre actual solo permite finalizar la jornada de hoy. Las anteriores requieren revisión.')
+    datos = construir_instantanea(jornada)
+    token = signing.dumps({'jornada': str(jornada.pk), 'usuario': usuario.pk,
+                           'huella': _huella(_canonical(datos))}, salt=SAL_REVISION, compress=True)
+    return jornada, datos, token
+
+
+def datos_reporte(reporte):
+    texto = reporte.instantanea
+    if _huella(texto) != reporte.huella:
+        raise ValidationError('El reporte requiere revisión de integridad. No se modificó el historial.')
+    try:
+        datos = json.loads(texto)
+    except (TypeError, ValueError):
+        raise ValidationError('La instantánea no es legible; requiere revisión de integridad.')
+    if (not isinstance(datos, dict) or datos.get('version') != reporte.version
+            or any(not isinstance(datos.get(c), list) for c in ('entregas', 'bines', 'reparto'))
+            or any(c not in datos for c in ('fecha', 'cuadrilla', 'ubicacion_al_cierre', 'modalidad', 'total',
+                                           'entregas_registradas', 'trabajadores_con_entregas', 'pendientes_tarifa', 'responsable'))):
+        raise ValidationError('La instantánea está incompleta; requiere revisión antes de publicarse.')
+    jornada = reporte.jornada
+    if (not jornada.cerrada_en or datos.get('jornada') != str(jornada.pk)
+            or datos.get('cerrada_en') != jornada.cerrada_en.isoformat()
+            or reporte.responsable_id != jornada.cerrada_por_id):
+        raise ValidationError('El reporte no corresponde a un cierre confirmado; requiere revisión.')
+    return datos
+
+
+def finalizar_con_reporte(*, usuario, jornada_id, token, confirmado, pendientes_dispositivo, otros_dispositivos_revisados):
+    comprobar_esquema()
+    if not es_planillera(usuario):
+        raise PermissionDenied
+    if confirmado is not True or otros_dispositivos_revisados is not True:
+        raise ValidationError('Confirma el cierre y la revisión de los otros dispositivos utilizados.')
+    if type(pendientes_dispositivo) is not int or pendientes_dispositivo != 0:
+        raise ValidationError('Sincroniza o revisa los pendientes de este dispositivo antes de finalizar.')
+    jornada = JornadaCuadrilla.objects.filter(pk=jornada_id).first()
+    if jornada is None:
+        raise PermissionDenied
+    if jornada.cerrada_en:
+        reporte = ReporteJornada.objects.filter(pk=jornada.pk).first()
+        if reporte is None:
+            raise ValidationError('La jornada ya cerró sin instantánea; no se reconstruirá su reporte histórico automáticamente.')
+        if reporte.responsable_id != usuario.pk:
+            raise PermissionDenied
+        datos_reporte(reporte)
+        ReporteJornada.objects.filter(pk=reporte.pk, estado='PREPARADO').update(estado='CONFIRMADO')
+        reporte.refresh_from_db()
+        return reporte
+    jornada = jornada_asignada(usuario, jornada_id)
+    if jornada.fecha != timezone.localdate():
+        raise ValidationError('El cierre actual solo permite finalizar la jornada de hoy. Las anteriores requieren revisión.')
+    try:
+        revision = signing.loads(token, salt=SAL_REVISION, max_age=300)
+    except (signing.BadSignature, TypeError, ValueError):
+        raise ValidationError('La confirmación venció. Revisa de nuevo el resumen antes de cerrar.')
+    if not isinstance(revision, dict) or revision.get('usuario') != usuario.pk or revision.get('jornada') != str(jornada.pk):
+        raise PermissionDenied
+
+    def guardar_instantanea(actual, resumen, momento):
+        datos = construir_instantanea(actual, resumen)
+        if revision.get('huella') != _huella(_canonical(datos)):
+            raise ValidationError('Cambió la producción desde la revisión. Abre otra vez la confirmación.')
+        datos.update(cerrada_en=momento.isoformat(), responsable_id=usuario.pk,
+                     responsable=usuario.get_full_name() or 'Planillera responsable')
+        texto = _canonical(datos)
+        if len(texto.encode('utf-8')) > 12000000:
+            raise ValidationError('El reporte supera el tamaño seguro. Requiere revisión antes del cierre.')
+        existente = ReporteJornada.objects.filter(pk=actual.pk).first()
+        if existente is not None and existente.estado != 'PREPARADO':
+            raise ValidationError('Ya existe un reporte confirmado; no se sobrescribe.')
+        # Solo un borrador sin cierre puede renovarse, siempre bajo el bloqueo de la jornada.
+        ReporteJornada.objects.update_or_create(pk=actual.pk, defaults={'responsable': usuario,
+            'creada_en': momento, 'version': 1, 'estado': 'PREPARADO', 'instantanea': texto, 'huella': _huella(texto)})
+
+    cerrar_jornada(usuario=usuario, cuadrilla_id=jornada.cuadrilla_id, confirmado=True, preparar_reporte=guardar_instantanea)
+    reporte = ReporteJornada.objects.get(pk=jornada.pk)
+    datos_reporte(reporte)
+    ReporteJornada.objects.filter(pk=reporte.pk, estado='PREPARADO').update(estado='CONFIRMADO')
+    reporte.refresh_from_db()
+    return reporte
+
+
+def puede_consultar(usuario, reporte):
+    return usuario.is_authenticated and usuario.is_active and (es_administrador(usuario) or
+        (es_planillera(usuario) and reporte.responsable_id == usuario.pk))
+
+
+def generar_pdf(datos, preliminar=False):
+    """PDF de texto paginado en español, sin programas externos ni dependencias nuevas."""
+    from textwrap import wrap
+    from pytz import timezone as zona_horaria
+    from django.utils.dateparse import parse_datetime
+    from .templatetags.presentacion import moneda_cl, cantidad_cl, unidad_cosecha
+    zona_chile = zona_horaria('America/Santiago')
+    def horario_chile(valor):
+        return timezone.localtime(parse_datetime(valor), zona_chile).strftime('%d/%m/%Y %H:%M:%S')
+    titulo = 'AgroKODIT - Producción ' + ('PRELIMINAR' if preliminar else 'CONFIRMADA')
+    lineas = [titulo, 'Fecha: ' + datos['fecha'], 'Cuadrilla: ' + datos['cuadrilla']['nombre'],
+        'Ubicación al cierre: ' + ' / '.join(datos['ubicacion_al_cierre'][k] for k in ('predio', 'huerto', 'cuartel')),
+        'Modalidad: ' + ('Colectivo por bin' if datos['modalidad'] == 'COLECTIVO_BIN' else 'Individual por entregas'), 'Horario de Chile (America/Santiago)',
+        f"Entregas: {datos['entregas_registradas']} | Trabajadores: {datos['trabajadores_con_entregas']} | Bines: {len(datos['bines'])}",
+        ('Reparto provisional: ' if preliminar and datos['modalidad'] == 'COLECTIVO_BIN' else 'Ganancia confirmada: ') + moneda_cl(datos['total']),
+        'Las ganancias no acreditan un pago realizado. Los bines individuales no añaden otro pago.', '', 'TRABAJADORES']
+    for fila in datos['reparto']:
+        unidades = ' / '.join(cantidad_cl(u['cantidad']) + ' ' + unidad_cosecha(u['unidad'], u['cantidad']) for u in fila['unidades'])
+        lineas.append(f"{fila['nombre']} | {unidades} | {moneda_cl(fila['monto'])}" +
+                      (' + tarifa por confirmar' if fila['pendientes_tarifa'] else ''))
+    lineas += ['', 'ENTREGAS Y TARIFAS HISTÓRICAS']
+    for fila in datos['entregas']:
+        hora = 'Hora desconocida'
+        if fila['capturada_en']:
+            hora = timezone.localtime(parse_datetime(fila['capturada_en']), zona_chile).strftime('%H:%M:%S')
+        lineas.append(f"{fila['fecha']} {hora} | {fila['nombre']} | {cantidad_cl(fila['cantidad'])} " +
+            unidad_cosecha(fila['unidad'], fila['cantidad']) + ' | Tarifa: ' + moneda_cl(fila['tarifa']))
+    lineas += ['', 'BINES COMPLETADOS']
+    for bin in datos['bines']:
+        lineas.append(horario_chile(bin['registrada_en']) + ' | 1 bin | ' +
+            (moneda_cl(bin['tarifa']) if datos['modalidad'] == 'COLECTIVO_BIN' else 'Solo producción'))
+    if datos['pendientes_tarifa']:
+        lineas += ['', 'Hay tarifas históricas desconocidas: no se inventaron sus importes.']
+    if preliminar:
+        lineas += ['', 'PRELIMINAR: consultar este documento no cierra la jornada.']
+    else:
+        lineas += ['', 'Cierre: ' + horario_chile(datos['cerrada_en']), 'Responsable: ' + datos['responsable']]
+    filas = [parte for linea in lineas for parte in (wrap(linea.replace('\n', ' ').replace('\r', ' '), 90) or [''])]
+    try:
+        for fila in filas:
+            fila.encode('cp1252')
+    except UnicodeEncodeError:
+        raise ValidationError('La instantánea está conservada, pero el PDF requiere una fuente para algunos caracteres del nombre.')
+    paginas = [filas[i:i + 52] for i in range(0, len(filas), 52)]
+    objetos = [b'<< /Type /Catalog /Pages 2 0 R >>', b'', b'<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>']
+    referencias = []
+    for numero, pagina in enumerate(paginas, 1):
+        texto = b'BT /F1 9 Tf 45 800 Td 14 TL\n'
+        for fila in pagina + [f'Página {numero} de {len(paginas)}']:
+            seguro = fila.encode('cp1252').replace(b'\\', b'\\\\').replace(b'(', b'\\(').replace(b')', b'\\)')
+            texto += b'(' + seguro + b') Tj T*\n'
+        texto += b'ET'
+        pagina_id = len(objetos) + 1
+        referencias.append(f'{pagina_id} 0 R')
+        objetos += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {pagina_id + 1} 0 R >>'.encode(),
+                    f'<< /Length {len(texto)} >>\nstream\n'.encode() + texto + b'\nendstream']
+    objetos[1] = ('<< /Type /Pages /Count ' + str(len(paginas)) + ' /Kids [' + ' '.join(referencias) + '] >>').encode()
+    salida = b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'
+    posiciones = [0]
+    for indice, objeto in enumerate(objetos, 1):
+        posiciones.append(len(salida))
+        salida += f'{indice} 0 obj\n'.encode() + objeto + b'\nendobj\n'
+    xref = len(salida)
+    salida += f'xref\n0 {len(posiciones)}\n0000000000 65535 f \n'.encode()
+    salida += b''.join(f'{p:010d} 00000 n \n'.encode() for p in posiciones[1:])
+    return salida + f'trailer\n<< /Size {len(posiciones)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()

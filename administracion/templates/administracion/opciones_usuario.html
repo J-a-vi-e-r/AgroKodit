@@ -1,0 +1,30 @@
+{% if user.is_authenticated and not administrador_agrokodit %}
+{% if request.resolver_match.url_name != 'planillera' and not offline_publica %}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="menuCuenta" aria-labelledby="tituloMenuCuenta">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5" id="tituloMenuCuenta">Opciones de cuenta</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar opciones"></button>
+    </div>
+    <div class="offcanvas-body">
+        {% with cargo=user.trabajador.cargo.strip|lower %}
+        {% if cargo == 'recursos humanos' %}
+        <nav class="d-grid gap-2 mb-4" aria-label="Accesos de Recursos Humanos">
+            <a class="btn btn-outline-success text-start" href="{% url 'recursos_humanos' %}"><i class="bi bi-people me-2" aria-hidden="true"></i>Personal y Trabajadores</a>
+            <a class="btn btn-outline-success text-start" href="{% url 'invitaciones' %}"><i class="bi bi-envelope-plus me-2" aria-hidden="true"></i>Invitaciones</a>
+        </nav>
+        {% elif cargo == 'jefe/a de cuadrilla' or cargo == 'jefe de cuadrilla/a' or cargo == 'jefe de cuadrilla' %}
+        <nav class="d-grid gap-2 mb-4" aria-label="Accesos del jefe de cuadrilla">
+            <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}"><i class="bi bi-people me-2" aria-hidden="true"></i>Mis Cuadrillas</a>
+        </nav>
+        {% elif cargo == 'planillera/o' %}
+        <a class="btn btn-outline-success w-100 mb-4" href="{% url 'planillera' %}">Volver a mi jornada</a>
+        {% endif %}
+        {% endwith %}
+        <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Cerrar sesión</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endif %}

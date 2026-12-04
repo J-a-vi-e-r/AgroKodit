@@ -1,0 +1,175 @@
+/* ===== 1. RESET GENERAL  ===== */
+html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #f8f9fa;
+}
+
+/* ===== 2. BARRA LATERAL ===== */
+.sidebar-animada {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 70px;
+    background-color: var(--barra-fondo, #f5f9f6);
+    color: var(--barra-texto, #1a4a30);
+    transition: width 0.3s ease;
+    overflow: hidden;
+    z-index: 1050;
+    
+    border: none; 
+    border-right: 1px solid var(--barra-borde, #d8e4dc);
+    border-radius: 0 0 15px 0;
+    
+    box-shadow: 4px 0 12px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+}
+
+/* 3. EXPANSIÓN: el foco y el puntero comparten el mismo estado visual. */
+.sidebar-animada:is(:hover, :focus-within) {
+    width: 260px;
+}
+
+.sidebar-animada ul.nav {
+    padding-left: 0;
+    margin-left: 0;
+    width: 100%;
+}
+
+/* 4. LOGO */
+.sidebar-logo {
+    display: flex;
+    align-items: center;
+    padding: 15px;
+    height: 60px;
+    font-size: 1.25rem;
+    font-weight: bold;
+    color: var(--barra-acento);
+    text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--barra-borde);
+    box-sizing: border-box;
+}
+
+.sidebar-logo:hover { color: var(--barra-acento); }
+
+/* 5. LISTA Y BOTONES */
+.nav-item-animado {
+    display: flex;
+    align-items: center;
+    padding: 8px 15px;
+    text-decoration: none;
+    white-space: nowrap;
+    width: 100%; 
+    background: transparent; 
+    border: none; 
+    outline: none;
+    text-align: left;
+    box-sizing: border-box;
+}
+
+.nav-icono {
+    font-size: 1.2rem;
+    min-width: 40px; 
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.nav-texto {
+    margin-left: 10px;
+    opacity: 0;
+    transition: opacity 0.3s ease, color 0.2s ease;
+    color: var(--barra-texto);
+}
+
+.sidebar-animada .nav-item-animado,
+.sidebar-animada .nav-item-animado .nav-icono { color: var(--barra-texto); }
+.sidebar-animada .nav-item-animado:focus-visible {
+    outline: 3px solid var(--barra-acento);
+    outline-offset: -4px;
+    border-radius: 8px;
+}
+.sidebar-animada .nav-item-animado.activo {
+    box-shadow: inset 3px 0 var(--barra-acento);
+    font-weight: 600;
+}
+
+.sidebar-animada:is(:hover, :focus-within) .nav-texto { opacity: 1; }
+
+/* 6. Botones superiores */
+.nav-item-animado.activo .nav-icono,
+.nav-item-animado:not(.btn-salir):hover .nav-icono {
+    background-color: var(--barra-seleccion);
+    color: var(--barra-texto);
+}
+
+.sidebar-animada:is(:hover, :focus-within) .nav-item-animado.activo,
+.sidebar-animada:is(:hover, :focus-within) .nav-item-animado:not(.btn-salir):hover {
+    background-color: var(--barra-seleccion);
+    border-radius: 8px;
+}
+
+.sidebar-animada:is(:hover, :focus-within) .nav-item-animado.activo .nav-icono,
+.sidebar-animada:is(:hover, :focus-within) .nav-item-animado:not(.btn-salir):hover .nav-icono {
+    background-color: transparent; 
+}
+
+.nav-item-animado.activo .nav-texto,
+.nav-item-animado:not(.btn-salir):hover .nav-texto {
+    color: var(--barra-texto);
+}
+
+/* 7. Exclusiva Cerrar Sesión */
+.btn-salir { cursor: pointer; }
+
+.btn-salir .nav-icono, .btn-salir .nav-texto {
+    color: var(--barra-texto);
+}
+
+.sidebar-animada .btn-salir:hover .nav-icono {
+    background-color: #dc3545;
+    color: white;
+}
+
+.sidebar-animada:is(:hover, :focus-within) .btn-salir:hover {
+    background-color: #dc3545;
+    border-radius: 8px;
+}
+
+.sidebar-animada:is(:hover, :focus-within) .btn-salir:hover .nav-icono {
+    background-color: transparent;
+    color: white;
+}
+
+.sidebar-animada:is(:hover, :focus-within) .btn-salir:hover .nav-texto {
+    color: white;
+}
+
+/* 8. CONTENEDOR PRINCIPAL Y DESPLAZAMIENTO */
+.contenido-principal {
+    margin-left: 70px;
+    padding: 20px;
+    transition: margin-left 0.3s ease;
+    /* El contenido principal no depende de una capa animada al restaurar pestañas. */
+    opacity: 1;
+    transform: none;
+    box-sizing: border-box;
+}
+
+/* Desplazar también cuando el navegador conserva o restaura el foco al navegar. */
+.sidebar-animada:is(:hover, :focus-within) ~ .contenido-principal {
+    margin-left: 260px;
+}
+
+ul { list-style-type: none; }
+
+.modal-body-scrollable {
+    max-height: 70vh;
+    overflow-y: auto;
+}

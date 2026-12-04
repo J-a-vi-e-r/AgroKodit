@@ -1,0 +1,36 @@
+{% extends 'administracion/base.html' %}
+{% load static %}
+{% block titulo %}Asignar a cuadrilla - AgroKODIT{% endblock %}
+{% block contenido %}
+<main class="container my-4 gestion-pagina gestion-personal" style="max-width:760px">
+    <a class="btn btn-outline-success mb-3" href="{% url 'recursos_humanos' %}?asignacion=pendientes"><i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Volver a pendientes</a>
+    <div class="gestion-encabezado mb-3"><div><p class="gestion-etiqueta">Recursos Humanos</p><h1 class="h3 text-success fw-bold">Asignar a cuadrilla</h1></div></div>
+    {% if no_disponible %}
+    <div class="alert alert-warning" role="alert">{{ no_disponible }}</div>
+    {% else %}
+    <section class="card border-success shadow-sm rounded-4"><div class="card-body p-3 p-md-4">
+        <h2 class="h5 fw-bold">{{ trabajador.usuario.get_full_name|default:'Nombre no registrado' }}</h2>
+        <p class="mb-4"><span class="badge text-bg-warning">Pendiente de asignación</span></p>
+        {% if not hay_cuadrillas %}<div class="alert alert-warning" role="status">No hay cuadrillas disponibles. Solicita al administrador revisar sus cuarteles y planilleras.</div>{% endif %}
+        <form method="post" id="formAsignarPendiente" aria-busy="false">
+            {% csrf_token %}
+            {% if formulario.non_field_errors %}<div class="alert alert-danger" role="alert">{{ formulario.non_field_errors }}</div>{% endif %}
+            <div class="mb-3"><label class="form-label fw-semibold" for="{{ formulario.cuadrilla.id_for_label }}">Cuadrilla y cuartel</label>
+                {{ formulario.cuadrilla }}
+                {% if formulario.cuadrilla.errors %}<div class="text-danger small" role="alert">{{ formulario.cuadrilla.errors }}</div>{% endif %}
+            </div>
+            <p class="small text-muted">Se asignará el cuartel de esta cuadrilla. Las entregas y ganancias anteriores se conservan.</p>
+            <div class="form-check mb-4">{{ formulario.confirmar }}<label class="form-check-label" for="{{ formulario.confirmar.id_for_label }}">{{ formulario.confirmar.label }}</label>
+                {% if formulario.confirmar.errors %}<div class="text-danger small" role="alert">{{ formulario.confirmar.errors }}</div>{% endif %}
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-secondary" href="{% url 'recursos_humanos' %}?asignacion=pendientes">Cancelar</a>
+                <button class="btn btn-success flex-grow-1" type="submit" id="confirmarAsignacion" {% if not hay_cuadrillas %}disabled{% endif %}><span class="spinner-border spinner-border-sm me-2" id="cargaAsignacion" aria-hidden="true" hidden></span><span id="textoAsignacion">Confirmar asignación</span></button>
+            </div>
+            <p class="small mt-2 mb-0" role="status" id="estadoAsignacion"></p>
+        </form>
+    </div></section>
+    {% endif %}
+</main>
+<script src="{% static 'administracion/js/asignar_cuadrilla.js' %}" defer></script>
+{% endblock %}

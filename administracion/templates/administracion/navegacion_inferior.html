@@ -1,0 +1,12 @@
+{% if offline_publica and not offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'planillera/o' %}
+<nav class="navegacion-inferior" aria-label="Secciones de planillera" data-bines="{% url 'planillera' %}?pestana=cuadrillas">
+    <button type="button" data-seccion="entregas" aria-current="page"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Entregas</span></button>
+    <button type="button" data-seccion="cuadrillas"><i class="bi bi-box-seam" aria-hidden="true"></i><span>Bines</span></button>
+</nav>
+{% elif offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}
+<nav class="navegacion-inferior" aria-label="Secciones del trabajador">
+    <a href="{% url 'inicio' %}" data-panel-enlace="resumen" data-panel-grupo="temporero" {% if request.resolver_match.url_name == 'inicio' and not offline_publica %}aria-current="page"{% endif %}><i class="bi bi-house" aria-hidden="true"></i><span>Mi jornada</span></a>
+    <a href="{% url 'mi_qr' %}" data-panel-enlace="qr" data-panel-grupo="temporero" {% if request.resolver_match.url_name == 'mi_qr' or offline_qr %}aria-current="page"{% endif %}><i class="bi bi-qr-code" aria-hidden="true"></i><span>Mi QR</span></a>
+    <a href="{% url 'historial_temporero' %}" {% if request.resolver_match.url_name == 'historial_temporero' %}aria-current="page"{% endif %}><i class="bi bi-calendar3" aria-hidden="true"></i><span>Mi actividad</span></a>
+</nav>
+{% endif %}
