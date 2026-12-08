@@ -1,5 +1,6 @@
 """Vista previa local con datos ficticios; no importa settings ni credenciales de Atlas."""
 import sys
+import os
 from pathlib import Path
 
 # Conservar las importaciones del proyecto al ejecutar desde esta subcarpeta.
@@ -11,6 +12,9 @@ from django.conf import settings
 
 
 def main():
+    puerto = int(os.environ.get('AGROKODIT_PUERTO_PRUEBAS', '8001'))
+    if not 1024 <= puerto <= 65535 or puerto == 8000:
+        raise RuntimeError('Puerto de pruebas no permitido; nunca usar el servidor habitual.')
     settings.configure(
         SECRET_KEY='solo-vista-previa-local', DEBUG=True,
         ROOT_URLCONF='agrokodit.urls', ALLOWED_HOSTS=['127.0.0.1', 'localhost', 'testserver'],
@@ -165,6 +169,10 @@ def main():
     else:
         if '--sesiones' in sys.argv:
             # Exclusivamente la fixture SQLite: caducidad real sin leer sesiones habituales.
+            segunda_planillera = User.objects.create_user(
+                username='31313131-9', password='AgroKODIT-demo-2026!')
+            Trabajador.objects.create(rut=segunda_planillera.username,
+                usuario=segunda_planillera, cargo='Planillera/o')
             from datetime import timedelta
             from django.contrib.sessions.models import Session
             from django.http import JsonResponse
@@ -181,7 +189,7 @@ def main():
                 return JsonResponse({'caducada': True})
 
             urlpatterns.insert(0, path('__pruebas/sesion/caducar/', caducar_ficticia))
-        call_command('runserver', '127.0.0.1:8001', use_reloader=False, use_threading=False)
+        call_command('runserver', f'127.0.0.1:{puerto}', use_reloader=False, use_threading=False)
 
 
 if __name__ == '__main__':

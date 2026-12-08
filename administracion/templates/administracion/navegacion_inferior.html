@@ -1,7 +1,12 @@
 {% if offline_publica and not offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'planillera/o' %}
 <nav class="navegacion-inferior" aria-label="Secciones de planillera" data-bines="{% url 'planillera' %}?pestana=cuadrillas">
+    {% if request.resolver_match.url_name == 'planillera' or offline_publica %}
     <button type="button" data-seccion="entregas" aria-current="page"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Entregas</span></button>
     <button type="button" data-seccion="cuadrillas"><i class="bi bi-box-seam" aria-hidden="true"></i><span>Bines</span></button>
+    {% else %}
+    <a href="{% url 'planillera' %}"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Entregas</span></a>
+    <a href="{% url 'planillera' %}?pestana=cuadrillas"><i class="bi bi-box-seam" aria-hidden="true"></i><span>Bines</span></a>
+    {% endif %}
 </nav>
 {% elif offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}
 <nav class="navegacion-inferior" aria-label="Secciones del trabajador">

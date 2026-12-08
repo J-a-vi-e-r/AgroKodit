@@ -1,13 +1,17 @@
 """Tarjetas y detalles existentes: datos ficticios, autorización y consultas por lotes."""
 from html.parser import HTMLParser
+from collections import Counter
 
 from django.contrib.auth.models import User
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ..models import AsignacionJefeCuadrilla, Cuadrilla, MiembroCuadrilla, Trabajador
+from ..personal import personal_visible
+from .apoyo_administrador import administrador_ficticio
 from . import tests_recursos_humanos as rrhh_pruebas
 
 
@@ -39,6 +43,88 @@ class TarjetasHTML(HTMLParser):
 class TarjetasDetallesTests(TestCase):
     def setUp(self):
         rrhh_pruebas.RecursosHumanosTests.setUp(self)
+
+    def test_detalle_rrhh_no_materializa_la_poblacion_completa(self):
+        ruta = reverse('detalle_personal', args=[self.cosechador.pk])
+        self.client.force_login(self.rrhh)
+        muestras = []
+        for adicionales in (0, 80):
+            for i in range(adicionales):
+                cuenta = User.objects.create_user(username='detalle-poblacion-' + str(i))
+                Trabajador.objects.create(rut='poblacion-' + str(i), usuario=cuenta)
+            recuperados = Counter()
+            def contar(sender, **kwargs):
+                recuperados[sender] += 1
+            post_init.connect(contar, sender=Trabajador)
+            post_init.connect(contar, sender=User)
+            try:
+                with CaptureQueriesContext(connection) as consultas:
+                    respuesta = self.client.get(ruta)
+            finally:
+                post_init.disconnect(contar, sender=Trabajador)
+                post_init.disconnect(contar, sender=User)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertTrue(all(q['sql'].lstrip().upper().startswith('SELECT') for q in consultas))
+            # Perfil del actor, candidato acotado y objeto final, nunca los ajenos.
+            self.assertLessEqual(recuperados[Trabajador], 3)
+            self.assertLessEqual(recuperados[User], 2)
+            muestras.append((respuesta.json(), dict(recuperados), len(consultas)))
+        self.assertEqual(muestras[0], muestras[1])
+
+    def test_detalle_acotado_equivale_al_alcance_completo_de_cada_gestor(self):
+        adicionales = []
+        for i, (cargo, banderas) in enumerate((
+                (' TEMPORERO ', {}), (' Jefe de Cuadrilla/a ', {}), ('Planillera/o', {}),
+                ('Temporero/a', {'is_active': False}), ('Temporero/a', {'is_staff': True}),
+                ('Temporero/a', {'is_superuser': True}), ('Cargo desconocido', {}))):
+            cuenta = User.objects.create_user(username='alcance-detalle-' + str(i), **banderas)
+            adicionales.append(Trabajador.objects.create(rut='alcance-' + str(i), usuario=cuenta, cargo=cargo))
+        cuenta = User.objects.create_user(username='administrador-sin-staff-detalle')
+        administrador_ficticio(cuenta)
+        adicionales.append(Trabajador.objects.create(rut='admin-grupo', usuario=cuenta))
+        objetivos = [self.cosechador, self.perfil_admin, self.perfil_par, *adicionales]
+        for gestor in (self.admin, self.rrhh):
+            permitidos = set(personal_visible(gestor).values_list('pk', flat=True))
+            self.client.force_login(gestor)
+            for pk in [p.pk for p in objetivos] + ['no-existe', '']:
+                with self.subTest(gestor=gestor.pk, objetivo=pk):
+                    self.assertEqual(set(personal_visible(gestor, rut=pk).values_list('pk', flat=True)),
+                                     {pk} if pk in permitidos else set())
+                    if not pk:  # La URL exige un segmento no vacío; el helper tampoco lo amplía.
+                        continue
+                    with CaptureQueriesContext(connection) as consultas:
+                        respuesta = self.client.get(reverse('detalle_personal', args=[pk]))
+                    self.assertEqual(respuesta.status_code, 200 if pk in permitidos else 404)
+                    self.assertTrue(all(q['sql'].lstrip().upper().startswith('SELECT') for q in consultas))
+                    if pk in permitidos:
+                        persona = next(p for p in objetivos if p.pk == pk)
+                        self.assertEqual(respuesta.json()['cargo'], persona.cargo)
+                        self.assertEqual(respuesta.json()['estado'], 'Activo' if persona.usuario.is_active else 'Inactivo')
+                        self.assertIn('no-store', respuesta['Cache-Control'])
+
+    def test_detalle_administrador_sin_trabajador_y_retirada_de_autorizacion(self):
+        from ..permisos import GRUPO_ADMINISTRADOR
+        self.perfil_admin.delete()
+        self.client.force_login(self.admin)
+        ruta = reverse('detalle_personal', args=[self.cosechador.pk])
+        self.assertEqual(self.client.get(ruta).status_code, 200)
+        self.admin.groups.remove(self.admin.groups.get(name=GRUPO_ADMINISTRADOR))
+        self.assertEqual(self.client.get(ruta).status_code, 403)
+
+    def test_detalle_revalida_restricciones_de_la_cuenta_en_cada_get(self):
+        from ..permisos import GRUPO_ADMINISTRADOR
+        ruta = reverse('detalle_personal', args=[self.cosechador.pk])
+        self.assertEqual(self.client.get(ruta).status_code, 200)
+        User.objects.filter(pk=self.cosechador.usuario_id).update(is_staff=True)
+        self.assertEqual(self.client.get(ruta).status_code, 404)
+        User.objects.filter(pk=self.cosechador.usuario_id).update(is_staff=False, is_active=False)
+        self.assertEqual(self.client.get(ruta).json()['estado'], 'Inactivo')
+        administrador_ficticio(self.cosechador.usuario)
+        self.assertEqual(self.client.get(ruta).status_code, 404)
+        self.cosechador.usuario.groups.remove(self.cosechador.usuario.groups.get(name=GRUPO_ADMINISTRADOR))
+        self.assertEqual(self.client.get(ruta).status_code, 200)
+        User.objects.filter(pk=self.rrhh.pk).update(is_active=False)
+        self.assertEqual(self.client.get(ruta).status_code, 302)
 
 
     def test_personal_utiliza_un_unico_modal_sin_duplicar_detalles(self):

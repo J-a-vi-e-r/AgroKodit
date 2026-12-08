@@ -82,7 +82,11 @@ function entorno(fuente = codigo) {
     await e.mensaje('PREPARAR_PUBLICA');
     assert.strictEqual(e.llamadas.length, completas, 'No repetir descargas completas');
     assert.ok((await (await e.abrir()).text()).includes('jornadaOffline'));
+    assert.ok((await (await e.abrir('/pwa/entregas/')).text()).includes('jornadaOffline'),
+        'La navegación explícita a la carcasa preparada debe resolverse sin red');
     await e.mensaje('PREPARAR_QR_PROPIO');
+    assert.ok((await (await e.abrir('/pwa/mi-qr/')).text()).includes('miQR'),
+        'La carcasa QR pública preparada también debe resolver una navegación sin red');
     assert.strictEqual((await e.recurso(urlTema)).headers.get('Content-Type'), 'text/css', 'La pantalla QR comparte la misma URL del tema');
     assert.ok((await (await e.abrir()).text()).includes('miQR'), 'El icono respeta la última pantalla pública preparada');
     await e.mensaje('PREFERIR_PLANILLERA');

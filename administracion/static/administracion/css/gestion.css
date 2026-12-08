@@ -35,6 +35,14 @@
     padding-top: .5rem;
     padding-bottom: 2rem;
 }
+/* Ritmo vertical administrativo; conservar navegacion y otros perfiles. */
+.administracion-ui #avisoUsoDatos { margin-top: 0; }
+.administracion-ui #contenidoAplicacion > .gestion-pagina { margin-top: 1rem !important; padding-top: .5rem !important; }
+.administracion-ui .gestion-pagina > .gestion-encabezado,
+.administracion-ui .gestion-pagina > .d-flex:first-of-type { margin-bottom: 1rem !important; }
+.administracion-ui .gestion-pagina > .gestion-nota { margin-bottom: .75rem; }
+.administracion-ui .gestion-pagina > .gestion-filtros { margin-bottom: 1rem !important; }
+.administracion-ui #resumenPersonal { margin-bottom: .75rem; }
 .gestion-pagina .gestion-encabezado,
 .gestion-pagina > .d-flex:first-of-type {
     gap: 1rem;
@@ -64,6 +72,14 @@
 .gestion-pagina .card-title { font-size: 1.08rem; line-height: 1.4; margin-bottom: .65rem; }
 .gestion-pagina .card hr { border-color: var(--app-borde); opacity: 1; margin: 1rem 0; }
 .gestion-pagina .card-text { font-size: .9rem; line-height: 1.6; }
+/* Valores principales: acotados al Administrador en claro, no a sus ayudas. */
+[data-bs-theme="light"] .administracion-ui .card-text.text-secondary { color: var(--app-texto) !important; }
+[data-bs-theme="light"] .administracion-ui .card-text > strong,
+[data-bs-theme="light"] .administracion-ui .cuadrilla-tarjeta p:not(.cuadrilla-integrantes) > strong { font-weight: 600; }
+[data-bs-theme="light"] .administracion-ui .detalle-personal dt { color: var(--app-texto); font-weight: 600; }
+[data-bs-theme="light"] .administracion-ui .detalle-personal .modal-title { color: var(--app-texto); }
+.tarifa-etiqueta { color: var(--app-secundario); }
+[data-bs-theme="light"] .administracion-ui .tarifa-etiqueta { color: var(--app-texto); font-weight: 600; }
 .gestion-pagina .btn {
     border-radius: .7rem;
     font-weight: 600;
@@ -73,9 +89,9 @@
 .gestion-pagina .btn-sm { min-height: 36px; font-size: .8rem; }
 .gestion-pagina .btn-outline-success { color: var(--app-acento); }
 .gestion-pagina .btn-outline-success:not(:disabled):not(.disabled):is(:hover, :active, :focus-visible) {
-    color: #fff;
-    background-color: #198754;
-    border-color: #198754;
+    color: var(--app-texto-hover);
+    background-color: var(--app-secundaria-hover);
+    border-color: var(--app-secundaria-hover);
 }
 .gestion-pagina .form-control,
 .gestion-pagina .form-select,

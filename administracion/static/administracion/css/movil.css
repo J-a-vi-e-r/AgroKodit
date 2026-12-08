@@ -7,8 +7,13 @@
     .navegacion-movil .navbar-brand { margin: 0; font-size: 1.2rem; }
     .navegacion-movil .navbar-toggler { min-width: 48px; min-height: 44px; }
     #menuMovil { max-height: calc(100dvh - 76px); overflow-y: auto; }
-    #menuMovil .nav-link { padding: .8rem; border-radius: .6rem; color: #f8f9fa; white-space: normal; }
-    #menuMovil .nav-link:hover, #menuMovil .nav-link:focus-visible { background: #198754; }
+    #menuMovil .nav-link { padding: .8rem; border-radius: .6rem; color: #fffef8; white-space: normal; }
+    #menuMovil .nav-link:hover { background: var(--app-nav-hover); color:var(--app-nav-texto); }
+    #menuMovil .nav-link[aria-current="page"] { background: var(--app-seleccion); color:var(--app-texto); }
+    #menuMovil .nav-link:focus-visible { outline-color: #fffef8; outline-offset:-3px; }
+    #menuMovil .nav-link[aria-current="page"]:focus-visible { outline-color:var(--app-texto); }
+    #menuMovil .text-white-50 { color:#fffef8 !important; }
+    #menuMovil .btn-outline-danger { --bs-btn-color:#fffef8; --bs-btn-border-color:#fffef8; }
     #contenidoAplicacion.contenido-principal { margin-left: 0; padding: .75rem 0; animation: none; }
     #contenidoAplicacion > .container { width: 100%; max-width: 100%; padding-left: 1rem; padding-right: 1rem; }
     #contenidoAplicacion > .container.mt-5 { margin-top: 1.25rem !important; }
@@ -39,7 +44,7 @@
     .nav-tabs .nav-link { width: 100%; min-height: 48px; padding: .7rem .4rem; }
     .planillera-page { padding-top: 1rem !important; }
     #lectorQR { border: 1px solid #b8dac7; background: #edf7f0 !important; }
-    #iniciarQR { width: 100%; min-height: 56px; background: #198754; color: white; font-weight: 700; font-size: 1.1rem; }
+    #iniciarQR { width: 100%; min-height: 56px; font-weight: 700; font-size: 1.1rem; }
     #detenerQR { width: 100%; margin-top: .5rem; }
     #videoQR { max-height: 42dvh; object-fit: contain; border-radius: .6rem; background: #212529; }
     #resumenHuerto, #id_cantidad { scroll-margin-top: 90px; }

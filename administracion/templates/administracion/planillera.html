@@ -1,7 +1,7 @@
 {% extends 'administracion/base.html' %}
 {% load static %}
 {% block titulo %}Planillera/o - AgroKODIT{% endblock %}
-{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/planillera.css' %}?v=reportes-1"><link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-2">{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/planillera.css' %}?v=controles-neutros-2"><link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endblock %}
 {% block clase_body %}planillera-ui{% endblock %}
 {% block contenido %}
 <div class="container py-4 py-md-5 planillera-page">
@@ -100,6 +100,6 @@
 <script src="{% static 'administracion/vendor/jsQR.js' %}"></script>
 <script src="{% static 'administracion/js/lector_qr.js' %}?v=camara-1"></script>
 <script src="{% static 'administracion/js/cuadrillas.js' %}?v=creacion-1"></script>
-<script src="{% static 'administracion/js/jornada_offline.js' %}?v=sesion-1"></script>
+<script src="{% static 'administracion/js/jornada_offline.js' %}?v=sesion-2"></script>
 {% if reportes_preparados %}<script src="{% static 'administracion/js/reportes_jornada.js' %}?v=reportes-1"></script>{% endif %}
 {% endblock %}

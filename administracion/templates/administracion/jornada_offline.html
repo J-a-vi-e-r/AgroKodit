@@ -34,6 +34,7 @@
     </section>
     </details>
     </details>
+    {% if user.is_authenticated %}<a class="btn btn-outline-success w-100 mt-3" href="{% url 'mi_perfil' %}">Mi perfil</a>{% endif %}
     {% if user.is_authenticated %}<form action="{% url 'logout' %}" method="post" class="mt-4">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100">Cerrar sesión</button></form>{% endif %}
     </div></div>
     <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090"><div id="avisoJornada" class="toast border-0" role="status" aria-live="polite"><div class="d-flex"><div id="textoAvisoJornada" class="toast-body"></div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar aviso"></button></div></div></div>

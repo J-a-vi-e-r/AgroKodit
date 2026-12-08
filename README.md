@@ -1,6 +1,6 @@
 # AgroKODIT
 
-Aplicación Django para organizar la cosecha agrícola: trabajadores, ubicaciones, cuadrillas, entregas y ganancias. Esta entrega contiene la **aplicación habitual**, sin su base real ni credenciales. Las mejoras candidatas y los prototipos locales no están integrados.
+Aplicación Django para organizar la cosecha agrícola: trabajadores, ubicaciones, cuadrillas, entregas y ganancias. Esta copia contiene la **aplicación habitual actual**, incluidas las mejoras ya integradas de Mi perfil y tema compartido, sin su base real ni credenciales. Las carpetas de candidatas, prototipos y evidencias se conservan fuera de la exportación compartible.
 
 Para descargar y ejecutar la demostración en Windows: **[INICIO_RAPIDO.md](INICIO_RAPIDO.md)**.
 
@@ -26,6 +26,7 @@ PowerShell, desde la carpeta que contiene `manage.py`:
 python --version # Debe indicar Python 3.11.x.
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
 ### Explorar los cinco roles sin Atlas
@@ -55,11 +56,35 @@ La copia no entrega `agrokodit/settings.py` ni `agrokodit/datos.py`. Solo en un 
 
 Los ejemplos no cargan `.env` automáticamente ni contienen conexión utilizable. La ausencia de variables impide iniciar esa configuración. No ejecutar migraciones o verificadores de producción por seguir este README: el aprovisionamiento de otra base se revisa por separado. Para el informe y las capturas basta SQLite.
 
-Se conservan `0001`–`0020` y el código de pruebas. **0021/DatosCuenta, Mi perfil y el tema global candidato no forman parte de esta entrega.** El lanzador opcional `iniciar_local.py` conserva la opción local de conexión de 60 segundos; no es necesario para SQLite ni habilita invitaciones.
+Se conservan `0001`–`0021` y el código de pruebas. **DatosCuenta, Mi perfil y el tema compartido ya forman parte de esta copia habitual.** La demo crea su esquema SQLite desde los modelos actuales; no ejecuta migraciones en Atlas ni demuestra su compatibilidad allí. El lanzador opcional `iniciar_local.py` conserva la opción local de conexión de 60 segundos; no es necesario para SQLite ni habilita invitaciones.
+
+### Instalación desde cero comprobada — 7 de diciembre de 2026
+
+Una exportación limpia de las fuentes incluidas en esta entrega se
+instaló en una **.venv nueva de Python 3.11.9**, sin copiar el entorno anterior.
+`pip install -r requirements.txt` y `pip check` terminaron correctamente; se
+conservaron las siete versiones declaradas y SQLite fue 3.45.1. PyMongo construyó
+su wheel durante la instalación; no se instalaron ni actualizaron herramientas
+del sistema como parte de esta comprobación.
+
+El comando de demo anterior arrancó en 127.0.0.1:8001. Login y panel de los cinco
+roles, Mi perfil para todos, Personal/Cuadrillas de Administrador e Historial de
+Temporero completaron **13 comprobaciones HTTP**, además de logout y 30 recursos
+locales. «Registrarme» apareció y el servicio apagado respondió 503 controlado.
+Se usaron cuentas ficticias, cookies en memoria separadas por rol y barreras de
+diagnóstico externas al proyecto que bloquearon settings privados y red externa.
+No se consultó Atlas, utilizó la sesión personal ni modificó el servidor habitual.
+
+Esto comprueba instalación y navegación HTTP, no una nueva revisión visual o de
+JavaScript/PWA. Los recursos CDN del navegador no se comprobaron. No se repitieron
+suites completas. Esta entrega incorpora esas mejoras; la comprobación no acredita
+el estado de ninguna base Atlas. El informe detallado y los registros de instalación
+se conservan localmente fuera de la entrega compartible.
 
 ## Documentación y comprobaciones
 
 - [Guía de uso](docs/GUIA_USO.md) y [estructura](docs/ESTRUCTURA_PROYECTO.md).
+- [Esquema MongoDB: código y evidencia por entorno](docs/ESQUEMA_MONGODB.md).
 - [PWA y límites offline](docs/PWA.md), [invitaciones](docs/INVITACIONES.md) y [asignación inicial RR. HH.](docs/ASIGNACION_RRHH.md).
 - [Preparación del repositorio y colaboración](docs/COMPARTIR_REPOSITORIO.md).
 

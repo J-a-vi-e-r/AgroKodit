@@ -41,6 +41,15 @@ class LoginAgroKODIT(LoginView):
         self.request.session['jornada_offline_hasta'] = (timezone.now() + timedelta(hours=24)).isoformat() if preparar else None
         # Django 3.1 guarda el plazo como segundos, compatible con sesiones JSON.
         self.request.session.set_expiry(86400 if recordar else 0)
+        # La marca pendiente es de presentación, no una decisión de autorización.
+        from django.db import DatabaseError
+        from django.core.exceptions import ValidationError
+        from pymongo.errors import PyMongoError
+        from .perfil import preparar_aviso
+        try:
+            preparar_aviso(self.request, form.get_user())
+        except (DatabaseError, PyMongoError, ValidationError):
+            self.request.session.pop('aviso_uso_pendiente', None)
         return respuesta
 
     def get_success_url(self):
@@ -57,7 +66,7 @@ class LoginAgroKODIT(LoginView):
             except (Resolver404, ValueError):
                 ruta = None
             if ruta and not ruta.namespace:
-                permitidas = {'inicio'}
+                permitidas = {'inicio', 'mi_perfil'}
                 if es_administrador(usuario):
                     permitidas.update({'predios', 'huertos', 'cuarteles', 'trabajadores', 'cuadrillas', 'editar_cuadrilla', 'invitaciones'})
                 elif es_planillera(usuario):

@@ -29,7 +29,7 @@ class PerfilesResponsivosTests(TestCase):
                               (self.cosechador.usuario, 'historial_temporero'), (self.usuario, 'planillera'),
                               (self.jefe, 'jefe_cuadrilla')):
             self.client.force_login(usuario)
-            self.assertContains(self.client.get(reverse(ruta)), 'css/perfiles.css?v=perfiles-2', count=1)
+            self.assertContains(self.client.get(reverse(ruta)), 'css/perfiles.css?v=perfiles-3', count=1)
         for usuario, ruta in ((self.admin, 'inicio'), (self.rrhh, 'recursos_humanos')):
             self.client.force_login(usuario)
             self.assertNotContains(self.client.get(reverse(ruta)), 'css/perfiles.css')
@@ -61,11 +61,11 @@ class PerfilesResponsivosTests(TestCase):
             respuesta = self.client.get(reverse('offline_pantalla'))
         self.assertEqual(len(consultas), 0)
         self.assertFalse(respuesta.cookies)
-        self.assertContains(respuesta, 'css/perfiles.css?v=perfiles-2')
+        self.assertContains(respuesta, 'css/perfiles.css?v=perfiles-3')
         self.assertNotContains(respuesta, self.cosechador.pk)
         worker = self.client.get(reverse('pwa_service_worker')).content.decode()
         self.assertIn('css/perfiles.css', worker)
-        self.assertIn('?v=perfiles-2', worker)
+        self.assertIn('?v=perfiles-3', worker)
         self.assertNotIn('indexedDB.deleteDatabase', worker)
 
     def test_jefe_conserva_secciones_consulta_y_filtros(self):
@@ -77,3 +77,18 @@ class PerfilesResponsivosTests(TestCase):
         self.assertContains(respuesta, 'registros-jefe')
         for seccion in ('resumen', 'integrantes', 'registros'):
             self.assertContains(respuesta, f'data-panel-enlace="{seccion}"')
+
+    def test_ubicacion_temporero_visible_y_tarifa_solo_informativa(self):
+        self.client.force_login(self.cosechador.usuario)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertContains(respuesta, '<dl class="ubicacion-datos mb-0">', html=False)
+        self.assertContains(respuesta, 'id="tituloUbicacion"', count=1)
+        self.assertContains(respuesta, self.cosechador.cuartel_asignado.nombre)
+        self.assertNotContains(respuesta, '<details class="ubicacion-temporero"')
+
+    def test_ubicacion_temporero_sin_asignacion_conserva_estado_vacio(self):
+        self.cosechador.cuartel_asignado = None
+        self.cosechador.save(update_fields=['cuartel_asignado'])
+        MiembroCuadrilla.objects.filter(trabajador=self.cosechador).delete()
+        self.client.force_login(self.cosechador.usuario)
+        self.assertContains(self.client.get(reverse('inicio')), 'Sin ubicación asignada.')

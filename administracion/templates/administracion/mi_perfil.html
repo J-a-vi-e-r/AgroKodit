@@ -1,0 +1,39 @@
+{% extends 'administracion/base.html' %}
+{% block titulo %}Mi perfil - AgroKODIT{% endblock %}
+{% block contenido %}
+<main class="container perfil-cuenta">
+    <header class="perfil-cabecera">
+    <h1 class="h3 text-success fw-bold">Mi perfil</h1>
+    {% if not no_disponible %}<p class="text-muted">{{ nombre_cuenta }} · Solo puedes editar tus datos de contacto.</p>{% endif %}
+    </header>
+    {% if no_disponible %}
+    <p class="alert alert-info" role="status">Mi perfil todavía no está disponible. Falta completar la preparación de su estructura.</p>
+    <a href="{% url 'inicio' %}" class="btn btn-outline-success">Volver a mi panel</a>
+    {% else %}
+    {% for message in messages %}<p class="alert alert-success" role="status">{{ message }}</p>{% endfor %}
+    <section class="card shadow-sm"><div class="card-body p-3 p-md-4">
+        <h2 class="h5">Datos de contacto</h2>
+        <p class="small text-muted">Todos son opcionales. Guardarlos no verifica el correo ni los teléfonos.</p>
+        <form method="post" action="{% url 'mi_perfil' %}" id="formMiPerfil" data-envio-creacion="tradicional" data-texto-envio="Guardando…">
+            {% csrf_token %}
+            {% for error in formulario.non_field_errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+            <div class="perfil-campos">
+            {% for campo in formulario %}
+            <div class="perfil-campo{% if campo.name == 'email' %} perfil-campo-ancho{% endif %}"><label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}
+                {% if campo.help_text %}<p class="small text-muted mt-1" id="ayuda_{{ campo.name }}">{{ campo.help_text }}</p>{% endif %}
+                {% for error in campo.errors %}<p class="text-danger small" role="alert">{{ error }}</p>{% endfor %}
+            </div>{% endfor %}
+            </div>
+            <button type="submit" class="btn btn-success">Guardar cambios</button>
+        </form>
+    </div></section>
+    <section class="card mt-3" id="uso-datos"><div class="card-body p-3 p-md-4">
+        <h2 class="h5">Uso de datos</h2>
+        <p>AgroKODIT utiliza tu identificación y asignaciones para registrar y consultar cosechas, producción y ganancias según los permisos de cada perfil. Los datos de contacto que guardes quedarán asociados a tu cuenta.</p>
+        {% if entorno_demostracion_local %}<p class="small text-muted">Entorno de demostración. Usa únicamente datos ficticios; no introduzcas datos personales reales.</p>{% endif %}
+        <a class="text-success" href="{% url 'politica_privacidad' %}?volver={% url 'mi_perfil' %}">Consultar la política completa</a>
+        <p class="small text-muted mt-2 mb-0">Cerrar el aviso es una acción informativa; no acredita lectura ni consentimiento.</p>
+    </div></section>
+    {% endif %}
+</main>
+{% endblock %}

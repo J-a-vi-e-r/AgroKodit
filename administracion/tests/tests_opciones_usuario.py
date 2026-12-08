@@ -132,10 +132,16 @@ class OpcionesUsuarioTests(TestCase):
         self.assertContains(respuesta, 'Navegación administrativa')
         self.assertContains(respuesta, 'class="navbar-toggler"')
         self.assertEqual(pagina.ids.count('menuMovil'), 1)
-        self.assertNotIn('menuCuenta', pagina.ids)
+        self.assertEqual(pagina.ids.count('menuCuenta'), 1)
         self.assertNotIn('menuPlanillera', pagina.ids)
-        self.assertFalse([b for b in pagina.botones if 'boton-configuracion' in b.get('class', '').split()])
-        self.assertEqual(len([f for f in pagina.formularios if f.get('action') == reverse('logout')]), 2)
+        botones = [b for b in pagina.botones if 'boton-configuracion' in b.get('class', '').split()]
+        self.assertEqual(len(botones), 2)  # Mi perfil, un acceso por tamaño.
+        self.assertTrue(all(b.get('data-bs-target') == '#menuCuenta' for b in botones))
+        self.assertContains(respuesta, 'href="' + reverse('mi_perfil') + '"', count=1)
+        salidas = [f for f in pagina.formularios if f.get('action') == reverse('logout')]
+        self.assertEqual(len([f for f in salidas if f['en_nav']]), 2)  # Cierres previos intactos.
+        self.assertEqual(len(salidas), 3)  # Más el menú de configuración.
+        self.assertTrue(all(f['method'] == 'post' and f['csrf'] for f in salidas))
 
     def test_cierre_csrf_obligatorio_y_sesion_termina_sin_cambiar_cuentas(self):
         cliente = Client(enforce_csrf_checks=True)

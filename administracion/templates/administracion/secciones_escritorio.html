@@ -1,6 +1,10 @@
 {% if offline_publica and not offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'planillera/o' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones de planillera" data-bines="{% url 'planillera' %}?pestana=cuadrillas">
+    {% if request.resolver_match.url_name == 'planillera' or offline_publica %}
     <button type="button" data-seccion="entregas" aria-current="page">Entregas</button><button type="button" data-seccion="cuadrillas">Bines</button>
+    {% else %}
+    <a href="{% url 'planillera' %}">Entregas</a><a href="{% url 'planillera' %}?pestana=cuadrillas">Bines</a>
+    {% endif %}
 </nav>
 {% elif offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones del temporero">
@@ -8,13 +12,13 @@
     <a href="{% url 'mi_qr' %}" data-panel-enlace="qr" data-panel-grupo="temporero" {% if request.resolver_match.url_name == 'mi_qr' or offline_qr %}aria-current="page"{% endif %}>Mi QR</a>
     <a href="{% url 'historial_temporero' %}" {% if request.resolver_match.url_name == 'historial_temporero' %}aria-current="page"{% endif %}>Mi actividad</a>
 </nav>
-{% elif request.resolver_match.url_name == 'jefe_cuadrilla' and resumen %}
+{% elif user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe/a de cuadrilla' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe de cuadrilla/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe de cuadrilla' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones del jefe de cuadrilla">
-    <a href="?seccion=resumen" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
-    <a href="?seccion=integrantes" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
-    <a href="?seccion=registros" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=resumen" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=integrantes" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=registros" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
 </nav>
-{% elif gestion_personal and not administrador_agrokodit %}
+{% elif user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'recursos humanos' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones de Recursos Humanos">
     <a href="{% url 'recursos_humanos' %}" {% if request.resolver_match.url_name == 'recursos_humanos' or request.resolver_match.url_name == 'trabajadores' %}aria-current="page"{% endif %}>Personal</a>
     <a href="{% url 'invitaciones' %}" {% if request.resolver_match.url_name == 'invitaciones' %}aria-current="page"{% endif %}>Invitaciones</a>

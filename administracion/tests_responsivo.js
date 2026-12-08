@@ -6,11 +6,14 @@ const path = require('path');
 const net = require('net');
 const {spawn} = require('child_process');
 const raiz = path.resolve(__dirname, '..');
+const puertoAislado = Number(process.env.AGROKODIT_PUERTO_PRUEBAS || 8001);
+if (!Number.isInteger(puertoAislado) || puertoAislado < 1024 || puertoAislado > 65535 || puertoAislado === 8000) throw new Error('Puerto aislado invalido; nunca usar 8000.');
+const origenFicticio = 'http://127.0.0.1:' + puertoAislado;
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'agrokodit-responsivo-'));
 const pausa = ms => new Promise(resolve => setTimeout(resolve, ms));
 let servidor, navegador, conexion, depuracion;
 const fallosOffline = {modo: null, acuses: []};
-let proxyPWA, origen = 'http://127.0.0.1:8001';
+let proxyPWA, origen = origenFicticio;
 
 async function esperar(accion, etiqueta, tiempo = 20000) {
     const inicio = Date.now();
@@ -112,7 +115,11 @@ async function captura(nombre) {
 
 async function probarBarraLateral() {
     // Rutas y plantillas Django reales, con cuentas ficticias y SQLite en memoria.
-    await conexion.enviar('Emulation.setFocusEmulationEnabled',{enabled:true});
+    const activar = async () => {
+        await conexion.enviar('Page.bringToFront');
+        await esperar(()=>conexion.evaluar('document.visibilityState==="visible"'),'pestaña de ensayo visible');
+    };
+    await activar();
     await tamano(1440); await entrar('88888888-8');
     const mover = (x, y) => conexion.enviar('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
     const clic = async (x, y) => {
@@ -126,12 +133,21 @@ async function probarBarraLateral() {
         return {barra:barra.getBoundingClientRect().width,derecha:barra.getBoundingClientRect().right,
             contenido:contenido.getBoundingClientRect().left,fin:contenido.getBoundingClientRect().right,
             hover:barra.matches(':hover'),foco:barra.matches(':focus-within'),
-            ancho:innerWidth,documento:document.documentElement.scrollWidth};
+            ancho:innerWidth,documento:document.documentElement.scrollWidth,
+            visibilidad:document.visibilityState,ventanaConFoco:document.hasFocus(),
+            reloj:performance.now(),timeline:document.timeline.currentTime,
+            animaciones:barra.getAnimations().map(a=>({estado:a.playState,tiempo:a.currentTime,inicio:a.startTime,pendiente:a.pending})),
+            html:document.documentElement.className};
     })()`);
     const comprobar = async (etiqueta, expandida) => {
+        // Edge abre pestañas de bienvenida incluso con --no-first-run. Una página
+        // oculta no pinta transiciones: no confundir ese estado con un fallo CSS.
+        await activar();
+        const estados = [], comienzo = Date.now();
         try {
-            await esperar(async()=>Math.abs((await estado()).barra-(expandida?260:70))<1,etiqueta+': transición de ancho',3000);
+            await esperar(async()=>{await activar();const actual=await estado();estados.push({ms:Date.now()-comienzo,...actual});return Math.abs(actual.barra-(expandida?260:70))<1;},etiqueta+': transición de ancho',3000);
         } catch (error) {
+            console.log('Transiciones observadas: '+JSON.stringify(estados));
             console.log('Estado de barra: '+JSON.stringify(await estado()));
             await captura('barra-fallo');
             throw error;
@@ -159,6 +175,15 @@ async function probarBarraLateral() {
         await comprobar('navegación con puntero '+ruta,true);
     };
     await fuera(); await comprobar('contraída inicial',false);
+    // Reproducir la pérdida de visibilidad que invalidaba el ensayo anterior.
+    const otra = await conexion.enviar('Target.createTarget',{url:'about:blank',background:false});
+    await esperar(()=>conexion.evaluar('document.visibilityState==="hidden"'),'pestaña de ensayo oculta');
+    await conexion.evaluar('document.querySelector(\'.sidebar-animada a[href="/predios/"]\').focus()');
+    console.log('Reproducción en pestaña oculta: '+JSON.stringify(await estado()));
+    await comprobar('foco al recuperar pestaña visible',true);
+    assert.strictEqual(await conexion.evaluar('document.visibilityState'),'visible');
+    await conexion.enviar('Target.closeTarget',{targetId:otra.targetId});
+    await fuera(); await comprobar('contraída tras recuperar pestaña',false);
     // Reproducir el caso sin hover: el foco expandía solo la barra, no el contenido.
     await conexion.evaluar(`document.querySelector('.sidebar-animada a[href="/predios/"]').focus()`);
     await pausa(350);
@@ -213,17 +238,20 @@ async function probarBarraLateral() {
     await conexion.evaluar(`document.querySelector('.sidebar-animada a[href="/predios/"]').focus()`);
     await comprobar('movimiento reducido con foco',true);
     await captura('barra-despues-foco');
-    for (const ancho of [390,768,991]) {
+    for (const ancho of [360,390,768,991]) for (const tema of ['light','dark']) {
         await tamano(ancho);
+        await conexion.evaluar('document.documentElement.dataset.bsTheme='+JSON.stringify(tema));
         assert.ok(await conexion.evaluar('getComputedStyle(document.querySelector(".sidebar-animada")).display==="none" && document.getElementById("contenidoAplicacion").getBoundingClientRect().left===0'));
         await conexion.evaluar('document.querySelector(".navbar-toggler").click()');
         await esperar(()=>conexion.evaluar('document.getElementById("menuMovil").classList.contains("show")'),'menú móvil intacto');
-        assert.strictEqual(await conexion.evaluar('document.querySelectorAll("#menuMovil .nav-link").length'),6);
+        if (ancho===360 || ancho===768) await captura('barra-menu-'+ancho+'-'+tema);
+        assert.deepStrictEqual(await conexion.evaluar('Array.from(document.querySelectorAll("#menuMovil .nav-link")).map(e=>e.getAttribute("href"))'),
+            ['/', '/predios/', '/huertos/', '/cuarteles/', '/trabajadores/', '/invitaciones/', '/cuadrillas/']);
         await conexion.evaluar('document.querySelector(".navbar-toggler").click()');
         await pausa(350);
         await sinDesbordamiento('menú móvil '+ancho);
     }
-    console.log('OK barra lateral: 4 secciones, 1024/1440 px, claro/oscuro, ratón, teclado, transiciones, Atrás y recarga; menú móvil 390/768/991 px intacto.');
+    console.log('OK barra lateral: 4 secciones, 1024/1440 px, claro/oscuro, ratón, teclado, transiciones, Atrás y recarga; menú móvil 360/390/768/991 px en ambos temas intacto.');
     console.log('Capturas locales: '+carpeta);
 }
 
@@ -256,6 +284,7 @@ async function probarPWA() {
     let version = 1;
     assert.ok(!process.argv.includes('--worker-css-anterior') || process.argv.includes('--solo-arranque-actualizacion'), 'El worker CSS anterior solo se ensaya en la actualización aislada');
     if (process.argv.includes('--solo-arranque-actualizacion')) fallosOffline.workerAnterior = true;
+    if (process.argv.includes('--worker-carcasa-anterior')) fallosOffline.workerCarcasaAnterior = true;
     proxyPWA = http.createServer(async (peticion, respuesta) => {
         try {
             if (peticion.url.startsWith('/planillera/offline/')) (fallosOffline.consultas || (fallosOffline.consultas = [])).push(peticion.url);
@@ -307,13 +336,17 @@ async function probarPWA() {
             if (peticion.url === '/service-worker.js') {
                 respuesta.writeHead(200, {'Content-Type': 'application/javascript', 'Cache-Control': 'no-store', 'Service-Worker-Allowed': '/'});
                 let fuente = fs.readFileSync(path.join(__dirname, fallosOffline.workerAnterior && !process.argv.includes('--worker-css-anterior') ? 'tests/fixtures/service-worker-v21.js' : 'static/administracion/pwa/service-worker.js'), 'utf8');
+                if (fallosOffline.workerCarcasaAnterior) fuente = fs.readFileSync(path.join(raiz, 'pruebas/fixtures/service-worker-v34.js'), 'utf8');
                 if (fallosOffline.workerAnterior && process.argv.includes('--worker-css-anterior')) {
-                    // Reproducir únicamente las diferencias reales de v30; no alterar la fixture v21.
-                    fuente = fuente.replace('PWA v31:', 'PWA v30:').replace('agrokodit-publica-v31', 'agrokodit-publica-v30')
-                        .replace("ruta === 'css/tema.css' ? '?v=barra-2'", "ruta === 'css/tema.css' ? '?v=jornada-5'");
+                    // Snapshot exacto del worker instalado antes de este ajuste.
+                    fuente = fs.readFileSync(path.join(raiz, 'pruebas/fixtures/service-worker-v32.js'), 'utf8');
                 }
                 respuesta.end(fuente + '\n// Ensayo temporal ' + version);
                 return;
+            }
+            if (fallosOffline.workerAnterior && process.argv.includes('--worker-css-anterior') && ['tema.css?v=tema-a2-1','estilos.css?v=tema-a2-1','movil.css?v=tema-a2-1','planillera.css?v=reportes-1'].some(r=>peticion.url==='/static/administracion/css/'+r)) {
+                respuesta.writeHead(200, {'Content-Type':'text/css'});
+                respuesta.end(fs.readFileSync(path.join(raiz,'pruebas/fixtures/tema-v32',new URL(peticion.url,origen).pathname.split('/').pop()))); return;
             }
             const cuerpo = []; for await (const parte of peticion) cuerpo.push(parte);
             if (peticion.url === '/planillera/offline/sincronizar/' && fallosOffline.demorarPrimera && !fallosOffline.demorada) {
@@ -321,7 +354,7 @@ async function probarPWA() {
             }
             if (peticion.url === '/planillera/offline/sincronizar/') (fallosOffline.cargas || (fallosOffline.cargas = [])).push(JSON.parse(Buffer.concat(cuerpo).toString()));
             const cabeceras = {...peticion.headers}; delete cabeceras.connection;
-            const destino = await fetch('http://127.0.0.1:8001' + peticion.url, {method: peticion.method, headers: cabeceras,
+            const destino = await fetch(origenFicticio + peticion.url, {method: peticion.method, headers: cabeceras,
                 body: ['GET','HEAD'].includes(peticion.method) ? undefined : Buffer.concat(cuerpo), redirect: 'manual'});
             respuesta.statusCode = destino.status;
             for (const [nombre, valor] of destino.headers) {
@@ -329,6 +362,9 @@ async function probarPWA() {
             }
             const cookies = destino.headers.getSetCookie(); if (cookies.length) respuesta.setHeader('set-cookie', cookies);
             let contenido = Buffer.from(await destino.arrayBuffer());
+            if (fallosOffline.workerAnterior && process.argv.includes('--worker-css-anterior') && (destino.headers.get('content-type')||'').includes('text/html')) {
+                contenido = Buffer.from(contenido.toString().replaceAll('?v=tema-neutro-2','?v=tema-a2-1').replaceAll('?v=controles-neutros-2','?v=reportes-1'));
+            }
             if (peticion.url === '/planillera/offline/preparar/' && destino.ok) {
                 const datos = JSON.parse(contenido.toString());
                 (fallosOffline.preparaciones || (fallosOffline.preparaciones = [])).push({sinCambios: datos.sin_cambios === true});
@@ -369,6 +405,7 @@ async function probarPWA() {
     const datos = await conexion.evaluar('(async()=>{const m=await(await fetch("/manifest.webmanifest")).json();return {nombre:m.name,modo:m.display,iconos:await Promise.all(m.icons.map(i=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=i.src;})))};})()');
     assert.strictEqual(datos.nombre, 'AgroKODIT'); assert.strictEqual(datos.modo, 'standalone');
     assert.deepStrictEqual(datos.iconos, [[192,192],[512,512]]);
+    if (process.argv.includes('--solo-carcasa-offline')) { await probarCarcasaOffline(); return; }
     if (process.argv.includes('--solo-arranque') || process.argv.includes('--solo-arranque-actualizacion')) { await probarArranqueOffline(); return; }
     if (process.argv.includes('--solo-ajustes')) { await probarAjustesPWA(); return; }
     if (process.argv.includes('--solo-recuperacion')) { await probarRecuperacion(); return; }
@@ -419,12 +456,36 @@ async function probarEstadosSincronizacion() {
         if (vieja) await conexion.enviar('Target.closeTarget', {targetId: vieja.id});
         anterior.ws.close(); await conexion.enviar('Page.bringToFront'); await ir('/planillera/');
     };
-    const fallarLocal = () => conexion.evaluar(`(() => {
+    let errorInyeccion = null;
+    const fallarLocal = async (eliminar = false) => {
+        // Inyectar en el documento que inicia el POST, después de cualquier
+        // transición carcasa pública -> página autenticada.
+        const actual = conexion;
+        let aplicada = false;
+        actual.alEvento = evento => {
+            if (evento.method !== 'Fetch.requestPaused') return;
+            const {requestId, request} = evento.params;
+            (async () => {
+                try {
+                    if (request.method === 'POST' && !aplicada) {
+                        await actual.evaluar(`(() => {
         const put=IDBObjectStore.prototype.put,eliminar=IDBObjectStore.prototype.delete;
-        IDBObjectStore.prototype.put=function(...args){if(this.name==='jornadas'&&window.__fallarJornada){this.transaction.abort();return;}return put.apply(this,args);};
-        IDBObjectStore.prototype.delete=function(...args){if(this.name==='pendientes'&&window.__fallarEliminacion){this.transaction.abort();return;}return eliminar.apply(this,args);};
-        window.__fallarJornada=true;
+        IDBObjectStore.prototype.put=function(...args){if(this.name==='jornadas'&&window.__fallarJornada){window.__abortosJornada++;this.transaction.abort();return;}return put.apply(this,args);};
+        IDBObjectStore.prototype.delete=function(...args){if(this.name==='pendientes'&&window.__fallarEliminacion){window.__abortosEliminacion++;this.transaction.abort();return;}return eliminar.apply(this,args);};
+        window.__fallarJornada=true;window.__fallarEliminacion=${eliminar};
+        window.__abortosJornada=0;window.__abortosEliminacion=0;
     })()`);
+                        aplicada = true;
+                    }
+                } catch (error) { errorInyeccion = error.name; }
+                finally { await actual.enviar('Fetch.continueRequest', {requestId}); }
+            })().catch(error => { errorInyeccion = error.name; });
+        };
+        await actual.enviar('Fetch.enable', {patterns: [
+            {urlPattern: origen + '/planillera/offline/sincronizar/'},
+            {urlPattern: origen + '/planillera/'},
+        ]});
+    };
     await entrar('11111111-1', true);
     await esperar(() => conexion.evaluar('document.getElementById("estadoJornada").textContent.includes("Jornada preparada")'), 'jornada', 60000);
     const catalogo = await conexion.evaluar(`new Promise(resolve=>{const r=indexedDB.open('agrokodit-jornada-v1');r.onsuccess=()=>{const db=r.result,q=db.transaction('jornadas').objectStore('jornadas').getAll();q.onsuccess=()=>{db.close();resolve(q.result[0].jornada.trabajadores);};};})`);
@@ -454,6 +515,8 @@ async function probarEstadosSincronizacion() {
     await esperar(() => conexion.evaluar('document.getElementById("avisoJornada").classList.contains("text-bg-success") && document.getElementById("textoAvisoJornada").textContent === "Sincronización completada."'), 'confirmación verde, sin falso error por HTTP');
     assert.strictEqual(envios(), 2, 'Un fallo 503 y un reintento; eventos concurrentes no crean POST adicionales');
     assert.deepStrictEqual(fallosOffline.acuses.map(a => [a.confirmado, a.creado]), [[original.uuid, true]]);
+    assert.strictEqual(errorInyeccion, null);
+    assert.ok(await conexion.evaluar('window.__abortosJornada > 0'), 'El fallo de IndexedDB realmente ocurrió en el documento vigente');
     assert.ok(await conexion.evaluar('/actualización secundaria.*fallida/.test(document.getElementById("diagnosticoSincronizacion").textContent)'));
     await conexion.evaluar('document.getElementById("otraPlanilleraPrueba").remove()');
     const consultasAntes = fallosOffline.consultas.length, enviosVaciosAntes = envios();
@@ -479,11 +542,13 @@ async function probarEstadosSincronizacion() {
     await red(true); await enviar(catalogo[1].qr);
     await esperar(async () => (await pendientes()).length === 1, 'segundo trabajador offline');
     const segundo = (await pendientes())[0];
-    await fallarLocal(); await conexion.evaluar('window.__fallarEliminacion=true');
+    await fallarLocal(true);
     await red(false);
     await esperar(async () => (await pendientes())[0]?.acuse_uuid === segundo.uuid, 'acuse guardado antes de retirar el pendiente');
     await esperar(() => conexion.evaluar('!document.getElementById("sincronizarEntregas").textContent.includes("Sincronizando") && document.getElementById("estadoJornada").textContent.includes("Confirmados por actualizar: 1")'), 'contador distingue cosecha ya confirmada');
     assert.ok(await conexion.evaluar('document.getElementById("avisoJornada").classList.contains("text-bg-warning") && !document.getElementById("avisoJornada").classList.contains("text-bg-danger")'));
+    assert.strictEqual(errorInyeccion, null);
+    assert.ok(await conexion.evaluar('window.__abortosEliminacion > 0'), 'La limpieza local realmente falló tras el acuse');
     const enviosAntes = envios();
     await reabrir(true);
     await esperar(async () => (await pendientes()).length === 0, 'retirada local del acuse persistido después de reabrir offline');
@@ -493,8 +558,14 @@ async function probarEstadosSincronizacion() {
     assert.strictEqual(fallosOffline.acuses.length, 2);
     assert.ok(fallosOffline.acuses.every(a => a.creado));
     console.log('OK fallo al retirar de IndexedDB: acuse permanente, contador correcto, sin rojo y recuperación al reabrir sin reenviar ni borrar otros datos.');
-    await fallarLocal(); await enviar(catalogo[2].qr);
+    await esperar(() => conexion.evaluar("document.readyState==='complete' && document.getElementById('jornadaOffline')?.dataset.publica!=='si' && window.AgroJornada && !window.AgroJornada.usarCatalogo()"), 'documento online vigente antes del registro directo');
+    const trabajadorOnline = await conexion.evaluar(`Object.entries(JSON.parse(document.getElementById('datosTrabajadoresCosecha').textContent)).find(([,dato])=>dato.qr_uuid===${JSON.stringify(catalogo[2].qr)})?.[0]`);
+    assert.ok(trabajadorOnline, 'El tercer trabajador existe en el formulario online autorizado');
+    assert.ok(await conexion.evaluar(`Array.from(document.getElementById('id_trabajador').options).some(o=>o.value===${JSON.stringify(trabajadorOnline)})`));
+    await fallarLocal(); await enviar(trabajadorOnline);
     await esperar(() => conexion.evaluar('document.getElementById("diagnosticoSincronizacion").textContent.includes("Entrega confirmada; actualización secundaria fallida")'), 'fallo secundario después del registro online directo');
+    assert.strictEqual(errorInyeccion, null);
+    assert.ok(await conexion.evaluar('window.__abortosJornada > 0'), 'Fallo secundario online realmente inyectado');
     assert.strictEqual((await pendientes()).length, 0);
     assert.strictEqual(fallosOffline.acuses.length, 3);
     assert.ok(await conexion.evaluar('document.getElementById("avisoJornada").classList.contains("text-bg-success") && document.getElementById("textoAvisoJornada").textContent === "Entrega registrada."'));
@@ -871,23 +942,409 @@ async function probarOffline() {
     console.log('OK offline: preparación al login, QR local, CAPACHO=1, cooldown, pérdida de red, cierre/reapertura, caducidad, sesión vencida, 503, conflicto, acuse perdido y reintento sin duplicados.');
 }
 
+async function probarNavegacionCompartida() {
+    const tecla = async (key, code, numero) => {
+        await conexion.enviar('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:numero,...(key==='Enter'?{text:'\r'}:{})});
+        await conexion.enviar('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:numero});
+    };
+    const visible = selector => conexion.evaluar(`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).some(e=>e.getBoundingClientRect().width>0 && getComputedStyle(e).visibility!=='hidden')`);
+    let estados = 0;
+    for (const [rol, cuenta, etiqueta, destinos] of [
+        ['jefe','12121212-9','Secciones del jefe de cuadrilla',['/jefe-cuadrilla/?seccion=resumen','/jefe-cuadrilla/?seccion=integrantes','/jefe-cuadrilla/?seccion=registros']],
+        ['rrhh','15151515-0','Secciones de Recursos Humanos',['/recursos-humanos/','/invitaciones/']],
+        ['planillera','11111111-1','Secciones de planillera',['/planillera/','/planillera/?pestana=cuadrillas']],
+        ['temporero','22222222-2','Secciones del temporero',['/','/mi-qr/','/historial/']],
+        ['administrador','88888888-8',null,[]],
+    ]) {
+        await entrar(cuenta); await ir('/mi-perfil/');
+        for (const ancho of [320,768,1440]) for (const tema of ['light','dark']) {
+            await tamano(ancho);
+            await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+            await sinDesbordamiento('navegación propia '+rol+ancho+tema);
+            if (etiqueta) {
+                const selector='.secciones-navbar[aria-label='+JSON.stringify(etiqueta)+']';
+                assert.deepStrictEqual(await conexion.evaluar(`Array.from(document.querySelectorAll(${JSON.stringify(selector+' a')})).map(e=>e.getAttribute('href'))`),destinos);
+                assert.strictEqual(await visible(selector),ancho>=992,'Navegación principal por tamaño '+rol);
+            } else assert.ok(await conexion.evaluar('!!document.querySelector(".sidebar-animada")'));
+            const boton=ancho<992?'.navegacion-movil .boton-configuracion':rol==='administrador'?'.tema-escritorio .boton-configuracion':'.navbar.d-none.d-lg-flex .boton-configuracion';
+            // Activación y cierre con teclado; esperar eventos, no una pausa arbitraria.
+            await conexion.evaluar(`window.__opcionesAbiertas=false;document.getElementById('menuCuenta').addEventListener('shown.bs.offcanvas',()=>window.__opcionesAbiertas=true,{once:true});document.querySelector(${JSON.stringify(boton)}).focus()`);
+            await conexion.enviar('Page.bringToFront');
+            assert.ok(await conexion.evaluar(`document.visibilityState==='visible' && document.activeElement===document.querySelector(${JSON.stringify(boton)})`),'Botón enfocado en pestaña visible');
+            await tecla('Enter','Enter',13);
+            try {
+                await esperar(()=>conexion.evaluar('window.__opcionesAbiertas'),'opciones mostradas '+rol+ancho+tema);
+            } catch(error) {
+                console.log('Opciones: '+JSON.stringify(await conexion.evaluar('({visible:document.visibilityState,activo:document.activeElement.tagName,id:document.activeElement.id,clase:document.getElementById("menuCuenta").className})')));
+                await captura('navegacion-fallo'); throw error;
+            }
+            assert.ok(await visible('#menuCuenta a[href="/mi-perfil/"]'));
+            if (rol==='jefe' || rol==='rrhh') {
+                assert.strictEqual(await visible('#menuCuenta nav'),ancho<992,'Accesos operativos solo móviles '+rol);
+                assert.deepStrictEqual(await conexion.evaluar('Array.from(document.querySelectorAll("#menuCuenta nav a")).map(e=>e.getAttribute("href"))'),destinos);
+            }
+            if (rol==='planillera') assert.strictEqual(await visible('#menuCuenta a[href="/planillera/"]'),ancho<992);
+            if (ancho!==768) await captura('navegacion-'+rol+'-'+ancho+'-'+tema);
+            await tecla('Escape','Escape',27);
+            await esperar(()=>conexion.evaluar('!document.getElementById("menuCuenta").classList.contains("show") && !document.querySelector(".offcanvas-backdrop")'),'opciones cerradas');
+            assert.ok(await conexion.evaluar(`document.activeElement===document.querySelector(${JSON.stringify(boton)})`),'Foco devuelto a opciones');
+            if (ancho!==768 && (rol==='jefe' || rol==='rrhh')) await captura('perfil-navegacion-'+rol+'-'+ancho+'-'+tema);
+            estados++;
+        }
+        // Desde la pantalla compartida, un enlace operativo debe cambiar de ruta.
+        if (rol==='jefe' || rol==='rrhh' || rol==='planillera') {
+            const destino=destinos.at(-1);
+            for (const ancho of [1440,390]) {
+                await tamano(ancho); await conexion.enviar('Page.bringToFront');
+                let selector='.secciones-navbar';
+                if (ancho<992) {
+                    selector=rol==='planillera'?'.navegacion-inferior':'#menuCuenta nav';
+                    if (rol!=='planillera') await conexion.evaluar(`new Promise(resolve=>{const menu=document.getElementById('menuCuenta');menu.addEventListener('shown.bs.offcanvas',resolve,{once:true});document.querySelector('.navegacion-movil .boton-configuracion').click()})`);
+                }
+                await conexion.evaluar(`document.querySelector(${JSON.stringify(selector+' a[href="'+destino+'"]')}).click()`);
+                await esperar(()=>conexion.evaluar(`location.pathname===${JSON.stringify(new URL(destino,origen).pathname)} && document.readyState==='complete' && !!document.getElementById('contenidoAplicacion')`),'destino operativo '+rol);
+                if (rol==='jefe') assert.ok(await conexion.evaluar('Array.from(document.querySelectorAll("[data-panel]:not([hidden])")).every(e=>e.dataset.panel==="registros")'));
+                if (rol==='planillera') assert.ok(await conexion.evaluar('document.getElementById("cuadrillas-tab").classList.contains("active")'));
+                await ir('/mi-perfil/');
+            }
+        }
+        // Política completa: ida y vuelta reales, con el mismo rol y sin POST.
+        await conexion.evaluar('document.querySelector(\'a[href^="/privacidad/"]\').click()');
+        await esperar(()=>conexion.evaluar('location.pathname==="/privacidad/" && !!document.getElementById("volverPrivacidad")'),'política con retorno');
+        assert.strictEqual(await conexion.evaluar('document.getElementById("volverPrivacidad").getAttribute("href")'),'/mi-perfil/');
+        if (rol==='jefe') for (const ancho of [320,1440]) for (const tema of ['light','dark']) {
+            await tamano(ancho);
+            await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+            assert.ok(await visible('#volverPrivacidad'));
+            await sinDesbordamiento('política '+ancho+tema);
+            await captura('privacidad-retorno-'+ancho+'-'+tema);
+        }
+        await conexion.evaluar('document.getElementById("volverPrivacidad").focus()');
+        await tecla('Enter','Enter',13);
+        await esperar(()=>conexion.evaluar('location.pathname==="/mi-perfil/" && !!document.getElementById("formMiPerfil")'),'retorno a perfil');
+    }
+    await conexion.enviar('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await tamano(390); await sinDesbordamiento('movimiento reducido');
+    console.log('OK navegación compartida: '+estados+' estados (5 roles, 320/768/1440, ambos temas), enlaces operativos, menú sin duplicados en escritorio, Enter/Escape/foco, política y retorno. Solo SQLite ficticia. Capturas: '+carpeta);
+}
+
+async function probarTextoAdministrador() {
+    assert.strictEqual(origen,origenFicticio,'Solo datos ficticios');
+    const antes=process.argv.includes('--antes-texto-admin'), resultados=[];
+    const referencia=process.argv.find(a=>a.startsWith('--referencia-texto='));
+    const originales=antes?null:JSON.parse(fs.readFileSync(referencia.split('=').slice(1).join('='),'utf8'));
+    await conexion.enviar('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    for(const [rol,cuenta,rutas] of [['admin','88888888-8',['/trabajadores/','/','/predios/','/huertos/','/cuarteles/','/cuadrillas/']],
+        ['rrhh','15151515-0',['/recursos-humanos/']],['jefe','12121212-9',['/jefe-cuadrilla/']],
+        ['planillera','11111111-1',['/planillera/']],['temporero','22222222-2',['/']]]){
+        if(process.argv.includes('--medir-composicion-admin')&&rol==='admin')rutas.push('/invitaciones/','/mi-perfil/');
+        await entrar(cuenta);
+        for(const ancho of [390,1440]) for(const tema of ['light','dark']) for(const ruta of rutas){
+            await tamano(ancho);await ir(ruta);await conexion.enviar('Page.bringToFront');
+            await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+            await conexion.evaluar('scrollTo(0,0)');
+            await sinDesbordamiento('texto '+rol+' '+tema+' '+ancho);
+            const datos=await conexion.evaluar(`(()=>{
+                const estilo=e=>{if(!e)return null;const s=getComputedStyle(e);let opacidad=1;for(let n=e;n;n=n.parentElement)opacidad*=Number(getComputedStyle(n).opacity);return {color:s.color,peso:s.fontWeight,opacidad,tamano:s.fontSize}};
+                const card=document.querySelector('.personal-tarjeta')||document.querySelector('#contenidoAplicacion .card');
+                const s=e=>e&&getComputedStyle(e);
+                return {principal:estilo(card?.querySelector('.card-text')),etiqueta:estilo(card?.querySelector('.card-text strong')),
+                    nombre:estilo(card?.querySelector('.card-title')),ayuda:estilo(Array.from(document.querySelectorAll('.gestion-nota,.text-muted')).find(e=>e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))),
+                    titulo:estilo(document.querySelector('#contenidoAplicacion h2.text-success')),
+                    icono:estilo(card?.querySelector('i.text-success')),fondo:s(document.body).backgroundColor,
+                    tarjeta:s(card)?.backgroundColor,barra:s(document.querySelector('.sidebar-animada'))?.backgroundColor};
+            })()`);
+            const composicion=process.argv.includes('--medir-composicion-admin')?await conexion.evaluar(`(()=>{
+                const rect=e=>e?e.getBoundingClientRect():null;
+                const pagina=document.querySelector('#contenidoAplicacion > .gestion-pagina,#contenidoAplicacion > .perfil-cuenta');
+                const aviso=rect(document.getElementById('avisoUsoDatos'));
+                const encabezado=rect(pagina?.querySelector(':scope > .gestion-encabezado,:scope > .d-flex:first-of-type,:scope > header'));
+                const descripcion=rect(pagina?.querySelector(':scope > .gestion-nota'));
+                const filtros=rect(document.getElementById('filtrosPersonal'));
+                const resultados=rect(pagina?.querySelector('#listaPersonal,:scope > .row,:scope > .alert-info'));
+                const barra=document.querySelector('.sidebar-animada'),contenido=document.getElementById('contenidoAplicacion');
+                return {avisoEncabezado:aviso&&encabezado?encabezado.top-aviso.bottom:null,
+                    descripcionFiltros:descripcion&&filtros?filtros.top-descripcion.bottom:null,
+                    encabezadoResultados:encabezado&&resultados?resultados.top-encabezado.bottom:null,
+                    anchoBarra:barra?getComputedStyle(barra).width:null,transicionBarra:barra?getComputedStyle(barra).transition:null,
+                    margenContenido:getComputedStyle(contenido).marginLeft,anchoContenido:contenido.getBoundingClientRect().width};
+            })()`):null;
+            if(!antes){
+                const original=originales.find(x=>x.rol===rol&&x.ancho===ancho&&x.tema===tema&&x.ruta===ruta);
+                assert.ok(original,'Misma muestra de referencia');
+                if(composicion){
+                    for(const clave of ['anchoBarra','transicionBarra','margenContenido'])assert.strictEqual(composicion[clave],original.composicion[clave],clave+' intacto');
+                    if(rol!=='admin')assert.deepStrictEqual(composicion,original.composicion,'Composicion de otros roles intacta');
+                    else if(ruta!=='/mi-perfil/')assert.ok(composicion.avisoEncabezado>=16&&composicion.avisoEncabezado<=40,'Separacion comoda aviso/encabezado: '+JSON.stringify(composicion));
+                }
+                if(rol==='admin'&&tema==='light'){
+                    if(datos.principal){assert.strictEqual(datos.principal.color,'rgb(32, 45, 39)');assert.strictEqual(datos.principal.opacidad,1);}
+                    if(datos.etiqueta){assert.strictEqual(datos.etiqueta.color,'rgb(32, 45, 39)');assert.strictEqual(datos.etiqueta.peso,'600');}
+                    if(ruta==='/trabajadores/'){assert.strictEqual(datos.nombre.color,'rgb(32, 45, 39)');assert.strictEqual(datos.nombre.peso,'700');}
+                    if(datos.ayuda){assert.strictEqual(datos.ayuda.color,'rgb(82, 97, 89)');assert.strictEqual(datos.ayuda.opacidad,1);}
+                    for(const clave of ['titulo','icono','fondo','tarjeta','barra'])assert.deepStrictEqual(datos[clave],original.datos[clave],clave+' conservado');
+                }else assert.deepStrictEqual(datos,original.datos,'Otro rol o tema oscuro intacto');
+                if(rol==='admin'&&ruta==='/'){
+                    const tarifa=await conexion.evaluar(`(()=>{const a=document.querySelector('.tarifa-etiqueta'),v=a.nextElementSibling;return [getComputedStyle(a).color,getComputedStyle(a).fontWeight,getComputedStyle(v).color]})()`);
+                    assert.deepStrictEqual(tarifa,tema==='light'?['rgb(32, 45, 39)','600','rgb(32, 45, 39)']:['rgb(184, 201, 181)','400','rgb(239, 245, 235)']);
+                }
+                if(ruta==='/trabajadores/'||rol==='rrhh'){
+                    await conexion.evaluar(`(()=>{const m=document.getElementById('modalDetallePersonal');m.dataset.ensayoTexto='abriendo';m.addEventListener('shown.bs.modal',()=>m.dataset.ensayoTexto='abierto',{once:true});document.querySelector('[data-detalle-personal]').click()})()`);
+                    await esperar(()=>conexion.evaluar(`document.getElementById('modalDetallePersonal').dataset.ensayoTexto==='abierto'&&!document.querySelector('[data-personal-contenido]').hidden`),'detalle cargado y visible');
+                    const modal=await conexion.evaluar(`(()=>{const m=document.getElementById('modalDetallePersonal'),d=getComputedStyle(m.querySelector('dt')),t=getComputedStyle(m.querySelector('.modal-title'));return [d.color,d.fontWeight,t.color]})()`);
+                    assert.deepStrictEqual(modal,tema==='dark'?['rgb(184, 201, 181)','500','rgb(183, 210, 170)']:rol==='admin'?['rgb(32, 45, 39)','600','rgb(32, 45, 39)']:['rgb(82, 97, 89)','500','rgb(23, 99, 68)']);
+                    await conexion.evaluar(`(()=>{const m=document.getElementById('modalDetallePersonal');m.addEventListener('hidden.bs.modal',()=>m.dataset.ensayoTexto='cerrado',{once:true});m.querySelector('.btn-close').click()})()`);
+                    await esperar(()=>conexion.evaluar(`document.getElementById('modalDetallePersonal').dataset.ensayoTexto==='cerrado'`),'detalle cerrado');
+                }
+            }
+            resultados.push({rol,ancho,tema,ruta,datos,composicion});
+            if(ruta==='/trabajadores/'||(rol==='rrhh'&&tema==='light')){await conexion.evaluar('scrollTo(0,0)');await captura('texto-'+rol+'-'+ancho+'-'+tema);}
+        }
+    }
+    fs.writeFileSync(path.join(carpeta,'texto-admin.json'),JSON.stringify(resultados,null,2));
+    console.log((antes?'REFERENCIA':'OK')+' texto Administrador: '+resultados.length+' estados; datos ficticios. Capturas y estilos: '+carpeta);
+}
+
+async function probarTemaNeutro() {
+    const antes=process.argv.includes('--capturar-tema-antes'), resultados=[];
+    const contraste=(a,b)=>{
+        const luz=c=>(c.trim().startsWith('#')?c.trim().slice(1).match(/../g).map(v=>parseInt(v,16)):c.match(/[\d.]+/g).slice(0,3).map(Number)).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+        const x=luz(a),y=luz(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    };
+    async function revisar(pantalla, ancho, tema) {
+        await conexion.enviar('Page.bringToFront');
+        await esperar(()=>conexion.evaluar('document.visibilityState==="visible"'),'pestaña visual visible');
+        await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+        await sinDesbordamiento(pantalla+' '+ancho+' '+tema);
+        await esperar(async()=>{
+            await conexion.enviar('Page.bringToFront');
+            return conexion.evaluar(`document.getAnimations().filter(a=>a instanceof CSSTransition).every(a=>{const e=a.effect.target,r=e.getBoundingClientRect();return getComputedStyle(e).visibility==='hidden'||r.width===0||r.bottom<=0||r.top>=innerHeight||a.playState==='finished'})`);
+        },'transiciones visibles terminadas');
+        const datos=await conexion.evaluar(`(()=>{
+            const s=e=>e&&getComputedStyle(e),card=document.querySelector('main .card,#contenidoAplicacion .card,.login-ui .card')||document.querySelector('main');
+            const nav=document.querySelector('.navegacion-movil,.navbar.d-lg-flex'),primario=document.querySelector('.btn-success,.btn-primary');
+            const nota=document.getElementById('avisoUsoDatos'),control=document.querySelector('input.form-control:not([type=hidden]),select.form-select');
+            return {fondo:s(document.body).backgroundColor,texto:s(document.body).color,
+                tarjeta:s(card)?.backgroundColor,secundario:getComputedStyle(document.documentElement).getPropertyValue('--app-secundario'),
+                nav:s(nav)?.backgroundColor,boton:primario?[s(primario).color,s(primario).backgroundColor]:null,
+                control:control?[s(control).borderTopColor,s(control).backgroundColor]:null,
+                alturaAviso:nota?.getBoundingClientRect().height||0,
+                perfilColumnas:document.querySelector('.perfil-campos')?s(document.querySelector('.perfil-campos')).gridTemplateColumns.split(' ').length:null};
+        })()`);
+        if(!antes){
+            const publica=['login','privacidad','registro'].includes(pantalla);
+            assert.strictEqual(datos.fondo,tema==='light'?'rgb(243, 245, 244)':publica?'rgb(28, 48, 37)':'rgb(17, 35, 27)','Fondo '+pantalla);
+            assert.ok(contraste(datos.texto,datos.fondo)>=4.5,'Texto principal '+pantalla);
+            if(datos.tarjeta && datos.tarjeta!=='rgba(0, 0, 0, 0)'){
+                assert.strictEqual(datos.tarjeta,tema==='light'?'rgb(255, 255, 255)':'rgb(28, 48, 37)','Superficie '+pantalla);
+                assert.ok(contraste(datos.secundario,datos.tarjeta)>=4.5,'Texto secundario '+pantalla);
+            }
+            if(datos.nav) assert.strictEqual(datos.nav,tema==='light'?'rgb(23, 61, 48)':'rgb(16, 43, 29)','Navegación '+pantalla);
+            if(datos.boton) assert.ok(contraste(...datos.boton)>=4.5,'Acción legible '+pantalla+' '+ancho+' '+tema+' '+JSON.stringify(datos.boton));
+            if(datos.control && tema==='light') assert.ok(contraste(...datos.control)>=3,'Borde de control '+pantalla);
+            if(datos.perfilColumnas) assert.strictEqual(datos.perfilColumnas,ancho>=768?2:1,'Campos adaptables');
+            if(datos.alturaAviso && ancho>=1024) assert.ok(datos.alturaAviso<155,'Aviso compacto en escritorio');
+        }
+        resultados.push({pantalla,ancho,tema,...datos});
+        if(ancho===390 || ancho===1440) await captura('tema-'+pantalla+'-'+ancho+'-'+tema);
+    }
+    for(const [rol,cuenta,ruta] of [['planillera','11111111-1','/planillera/'],['administrador','88888888-8','/'],
+        ['rrhh','15151515-0','/recursos-humanos/'],['jefe','12121212-9','/jefe-cuadrilla/'],['temporero','22222222-2','/']]){
+        await entrar(cuenta);
+        for(const ancho of [320,390,1024,1440]) for(const tema of ['light','dark']){
+            await tamano(ancho);await ir(ruta);await revisar(rol,ancho,tema);
+            await ir('/mi-perfil/');await revisar('perfil-'+rol,ancho,tema);
+            if(!antes){
+                await conexion.enviar('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+                await conexion.enviar('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+                await conexion.evaluar('document.getElementById("id_email").focus()');
+                const foco=await conexion.evaluar('(()=>{const s=getComputedStyle(document.getElementById("id_email"));return {ancho:parseFloat(s.outlineWidth),color:s.outlineColor,fondo:s.backgroundColor}})()');
+                assert.ok(foco.ancho>=3 && contraste(foco.color,foco.fondo)>=3,'Foco visible de formulario');
+            }
+            if(rol==='temporero' && (ancho===390||ancho===1440)){
+                await ir('/mi-qr/');await esperar(()=>conexion.evaluar('!!document.querySelector("#miCodigoQR svg")'),'QR ficticio');
+                assert.strictEqual(await conexion.evaluar('getComputedStyle(document.getElementById("miCodigoQR")).backgroundColor'),'rgb(255, 255, 255)');
+                await revisar('qr',ancho,tema);await ir('/historial/');await revisar('historial',ancho,tema);
+                assert.strictEqual(await conexion.evaluar('document.querySelectorAll("a.historial-barra").length'),7,'Siete días seleccionables');
+            }
+        }
+    }
+    await conexion.enviar('Network.clearBrowserCookies');
+    for(const ancho of [390,1440]) for(const tema of ['light','dark']){
+        await tamano(ancho);await ir('/accounts/login/');await revisar('login',ancho,tema);
+        for(const ruta of ['/privacidad/','/registrarse/']){
+            await conexion.enviar('Page.navigate',{url:origen+ruta});
+            await esperar(()=>conexion.evaluar(`location.pathname===${JSON.stringify(ruta)} && document.readyState==='complete' && !!document.querySelector('main')`),'pública '+ruta);
+            await revisar(ruta==='/privacidad/'?'privacidad':'registro',ancho,tema);
+        }
+    }
+    fs.writeFileSync(path.join(carpeta,'tema-resultados.json'),JSON.stringify(resultados,null,2));
+    console.log((antes?'REFERENCIA VISUAL':'OK tema neutro')+': '+resultados.length+' estados, cinco roles y públicas, claro/oscuro, 320/390/1024/1440, perfil, aviso, QR y gráfico. Solo SQLite ficticia. Capturas: '+carpeta);
+}
+
+async function probarMiPerfil() {
+    let comprobaciones = 0;
+    const contraste = (a, b) => {
+        const luz = color => { const v = color.match(/[\d.]+/g).slice(0,3).map(Number).map(n => {
+            n /= 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+        }); return v[0]*.2126 + v[1]*.7152 + v[2]*.0722; };
+        const x=luz(a), y=luz(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    };
+    if (!process.argv.includes('--solo-mi-perfil-barra')) {
+    for (const [rol, cuenta] of [['administrador','88888888-8'],['rrhh','15151515-0'],['jefe','12121212-9'],['planillera','11111111-1'],['temporero','22222222-2']]) {
+        await entrar(cuenta);
+        assert.ok(await conexion.evaluar('!!document.querySelector(\'a[href="/mi-perfil/"]\')'), 'Enlace propio '+rol);
+        await ir('/mi-perfil/');
+        assert.ok(await conexion.evaluar('!!document.getElementById("formMiPerfil") && !!document.getElementById("avisoUsoDatos")'));
+        for (const ancho of [320,390,1440]) {
+            await tamano(ancho);
+            for (const tema of ['light','dark']) {
+                await conexion.evaluar(`document.documentElement.setAttribute('data-bs-theme',${JSON.stringify(tema)})`);
+                await sinDesbordamiento('Mi perfil '+rol+ancho+tema);
+                const colores=await conexion.evaluar(`(()=>{const tarjeta=getComputedStyle(document.querySelector('main .card')), texto=getComputedStyle(document.querySelector('main .text-muted')); return [tarjeta.color,tarjeta.backgroundColor,texto.color]})()`);
+                assert.ok(contraste(colores[0],colores[1])>=4.5 && contraste(colores[2],colores[1])>=4.5);
+                if (ancho!==320) await captura('perfil-'+rol+'-'+ancho+'-'+tema);
+                comprobaciones++;
+            }
+        }
+    }
+    // Datos inválidos conservados tras validación real del servidor, no solo HTML5.
+    await conexion.evaluar(`const f=document.getElementById('formMiPerfil'),b=f.querySelector('button[type=submit]');f.noValidate=true;b.formNoValidate=true;f.elements.email.value='invalido';f.elements.telefono.value='12';f.requestSubmit(b)`);
+    await esperar(()=>conexion.evaluar('!!document.querySelector("#formMiPerfil [role=alert]")'),'errores Django');
+    assert.strictEqual(await conexion.evaluar('document.querySelector("[name=telefono]").value'),'12');
+    for (const ancho of [390,1440]) for (const tema of ['light','dark']) {
+        await tamano(ancho);
+        await conexion.evaluar(`document.documentElement.setAttribute('data-bs-theme',${JSON.stringify(tema)})`);
+        const colores=await conexion.evaluar(`(()=>{const error=getComputedStyle(document.querySelector('#formMiPerfil [role=alert]')), tarjeta=getComputedStyle(document.querySelector('main .card'));return[error.color,tarjeta.backgroundColor]})()`);
+        assert.ok(contraste(...colores)>=4.5,'Error legible '+tema);
+        await captura('perfil-error-'+ancho+'-'+tema);
+    }
+    // Un fallo de red no confirma ni bloquea el perfil; dos submit producen un intento.
+    await conexion.evaluar(`window.fetchReal=window.fetch;window.intentosAviso=0;window.fetch=(...a)=>String(a[0]).includes('/mi-perfil/aviso/')?(window.intentosAviso++,new Promise((_,rechazar)=>{window.rechazarAviso=rechazar})):window.fetchReal(...a);const f=document.getElementById('formAvisoUso');f.requestSubmit();f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));`);
+    assert.strictEqual(await conexion.evaluar('window.intentosAviso'),1);
+    assert.ok(await conexion.evaluar('document.querySelector("#formAvisoUso button").disabled'));
+    await conexion.evaluar('window.rechazarAviso(new Error("Red ficticia"))');
+    await esperar(()=>conexion.evaluar('!document.getElementById("errorAvisoUso").hidden && !document.querySelector("#formAvisoUso button").disabled'),'reintento disponible');
+    await captura('aviso-error-oscuro');
+    await conexion.evaluar('window.fetch=window.fetchReal;document.getElementById("formAvisoUso").requestSubmit()');
+    await esperar(()=>conexion.evaluar('!document.getElementById("avisoUsoDatos")'),'cierre confirmado');
+    await ir('/mi-perfil/');
+    assert.ok(await conexion.evaluar('!document.getElementById("avisoUsoDatos")'),'No repite versión cerrada');
+    // Guardado real ficticio y mensaje de destino, conservando ausencia de aviso.
+    await conexion.evaluar(`const f=document.getElementById('formMiPerfil');f.elements.email.value='contacto@example.invalid';f.elements.telefono.value='+56 (9) 1234-5678';f.elements.telefono_emergencia.value='221234567';f.requestSubmit()`);
+    await esperar(()=>conexion.evaluar('!!document.querySelector("main [role=status]") && document.querySelector("[name=telefono]").value==="+56912345678"'),'guardado de contactos');
+    assert.ok(await conexion.evaluar('!document.getElementById("avisoUsoDatos")'));
+    await captura('perfil-guardado');
+    }
+    // Foco y contraste computados de la barra, estado activo y botón presionado.
+    await tamano(1440); await entrar('88888888-8'); await ir('/cuadrillas/');
+    for (const tema of ['light','dark']) {
+        await conexion.evaluar(`document.documentElement.setAttribute('data-bs-theme',${JSON.stringify(tema)});document.querySelector('.sidebar-animada .activo').focus()`);
+        await conexion.enviar('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+        await conexion.evaluar("document.querySelector('.sidebar-animada .activo').focus()");
+        await conexion.evaluar("Promise.all(document.querySelector('.sidebar-animada').getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{})))");
+        const color=await conexion.evaluar(`(()=>{const e=document.querySelector('.sidebar-animada .activo'),s=getComputedStyle(e);return [getComputedStyle(e.querySelector('.nav-texto')).color,s.backgroundColor,s.outlineColor,getComputedStyle(e.querySelector('.nav-icono')).color]})()`);
+        assert.ok(contraste(color[0],color[1])>=4.5 && contraste(color[3],color[1])>=3 && contraste(color[2],color[1])>=3,'Texto/icono/foco '+tema+' '+JSON.stringify(color));
+        await captura('barra-expandida-'+tema);
+        await conexion.evaluar("document.activeElement.blur()");
+        await conexion.enviar('Input.dispatchMouseEvent',{type:'mouseMoved',x:900,y:800});
+        await esperar(()=>conexion.evaluar("document.querySelector('.sidebar-animada').getBoundingClientRect().width<100"),'barra contraída');
+        await captura('barra-contraida-'+tema);
+        const boton=await conexion.evaluar(`(()=>{const e=document.querySelector('.btn-success');e.classList.add('active');const s=getComputedStyle(e);return[s.color,s.backgroundColor]})()`);
+        assert.ok(contraste(...boton)>=4.5,'Botón presionado '+tema);
+    }
+    await conexion.enviar('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await ir('/mi-perfil/');
+    await conexion.evaluar("document.getElementById('id_email').focus()");
+    assert.strictEqual(await conexion.evaluar('document.activeElement.id'),'id_email');
+    await conexion.enviar('DOM.enable'); await conexion.enviar('CSS.enable');
+    for(const tema of ['light','dark']) {
+        await ir('/mi-perfil/');await conexion.enviar('Page.bringToFront');
+        await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+        const documento=(await conexion.enviar('DOM.getDocument')).root.nodeId;
+        const boton=(await conexion.enviar('DOM.querySelector',{nodeId:documento,selector:'#formMiPerfil button[type=submit]'})).nodeId;
+        const colores=()=>conexion.evaluar(`(()=>{const e=document.querySelector('#formMiPerfil button[type=submit]'),s=getComputedStyle(e);return[s.color,s.backgroundColor]})()`);
+        const normal=await colores(); assert.ok(contraste(...normal)>=4.5);
+        await conexion.enviar('CSS.forcePseudoState',{nodeId:boton,forcedPseudoClasses:['hover']});
+        const hover=await colores(); assert.ok(contraste(...hover)>=4.5);
+        if(tema==='light') assert.notStrictEqual(hover[1],normal[1],'Hover principal mas oscuro');
+        await conexion.enviar('CSS.forcePseudoState',{nodeId:boton,forcedPseudoClasses:['active']});
+        assert.ok(contraste(...await colores())>=4.5,'Accion presionada legible');
+        await conexion.enviar('CSS.forcePseudoState',{nodeId:boton,forcedPseudoClasses:[]});
+        await conexion.evaluar('document.querySelector("#formMiPerfil button[type=submit]").disabled=true');
+        assert.ok(await conexion.evaluar('Number(getComputedStyle(document.querySelector("#formMiPerfil button[type=submit]")).opacity)<1'),'Deshabilitado reconocible');
+        await conexion.evaluar('document.querySelector("#formMiPerfil button[type=submit]").disabled=false;document.getElementById("id_email").classList.add("is-invalid");document.getElementById("id_email").focus()');
+        assert.strictEqual(await conexion.evaluar('getComputedStyle(document.getElementById("id_email")).borderTopColor'),tema==='light'?'rgb(180, 35, 48)':'rgb(234, 134, 143)','Error conserva borde rojo al enfocar');
+        await conexion.evaluar('document.getElementById("id_email").classList.remove("is-invalid");document.getElementById("id_email").setAttribute("aria-invalid","true")');
+        assert.strictEqual(await conexion.evaluar('getComputedStyle(document.getElementById("id_email")).borderTopColor'),tema==='light'?'rgb(180, 35, 48)':'rgb(234, 134, 143)','Error accesible conserva semantica');
+        await conexion.evaluar('document.getElementById("id_email").removeAttribute("aria-invalid")');
+    }
+    console.log('OK estados: normal, hover, presionado, deshabilitado, foco y error de formulario; ambos temas y movimiento reducido.');
+    console.log(process.argv.includes('--solo-mi-perfil-barra')
+        ? 'OK barra A2/A: selección, iconos, foco, expandida/contraída, botón presionado y movimiento reducido. Capturas: '+carpeta
+        : 'OK Mi perfil: '+comprobaciones+' combinaciones de rol/tamaño/tema; errores reales, conservación de datos, cierre explícito, red/doble envío/reintento, persistencia, foco, contraste y movimiento reducido. Capturas: '+carpeta);
+}
+
+async function probarPublicasCandidata() {
+    assert.strictEqual(origen, origenFicticio);
+    const abrir = async ruta => {
+        const marca = 'publica-' + Date.now();
+        await conexion.evaluar('window.__publica=' + JSON.stringify(marca));
+        await conexion.enviar('Page.navigate', {url: origen+ruta});
+        await esperar(()=>conexion.evaluar(`window.__publica!==${JSON.stringify(marca)} && document.readyState==='complete' && !!document.querySelector('main') && location.pathname===${JSON.stringify(ruta)}`),'pantalla pública '+ruta);
+    };
+    for (const ancho of [390,1440]) for (const tema of ['light','dark']) {
+        await tamano(ancho); await ir('/accounts/login/');
+        await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+        const enlace = await conexion.evaluar(`Array.from(document.querySelectorAll('a')).find(e=>e.textContent.trim()==='Registrarme')?.getAttribute('href')`);
+        assert.ok(enlace);
+        await sinDesbordamiento('Login '+ancho+tema); await captura('login-'+ancho+'-'+tema);
+        await abrir(enlace);
+        await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+        assert.ok(await conexion.evaluar('!document.querySelector("form") && document.body.textContent.includes("registro")'),'Servicio apagado sin formulario aparente');
+        await captura('registro-no-disponible-'+ancho+'-'+tema);
+        await abrir('/privacidad/');
+        await conexion.evaluar(`document.documentElement.dataset.bsTheme=${JSON.stringify(tema)}`);
+        assert.ok(await conexion.evaluar('document.body.textContent.includes("no acredita cumplimiento legal") && document.body.textContent.includes("no operativo")'));
+        assert.strictEqual(await conexion.evaluar('document.getElementById("volverPrivacidad").getAttribute("href")'),'/accounts/login/');
+        const contrasteRegreso=await conexion.evaluar(`(()=>{const s=getComputedStyle(document.getElementById('volverPrivacidad'));const luz=c=>{const v=c.match(/[\\d.]+/g).slice(0,3).map(n=>{n=Number(n)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});return v[0]*.2126+v[1]*.7152+v[2]*.0722};const a=luz(s.color),b=luz(s.backgroundColor);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05)})()`);
+        assert.ok(contrasteRegreso>=4.5,'Contraste del retorno '+tema);
+        await sinDesbordamiento('Política y regreso '+ancho+tema);
+        await captura('privacidad-demo-'+ancho+'-'+tema);
+    }
+    await entrar('22222222-2'); await ir('/mi-perfil/');
+    assert.ok(await conexion.evaluar('document.getElementById("avisoUsoDatos").textContent.includes("ficticios")'));
+    await captura('perfil-demostracion');
+    console.log('OK pantallas públicas: login, Registrarme deshabilitado y política de demostración, móvil/escritorio y ambos temas. Capturas: '+carpeta);
+}
+
 async function principal() {
+    if(process.argv.includes('--solo-texto-admin')&&['--comprobar-servidor-real','--django-real-cuadrillas','--demo-registro-normal'].some(x=>process.argv.includes(x)))throw new Error('Texto solo admite SQLite ficticia.');
+    if (puertoAislado !== 8001 && ['--demo-registro-normal','--django-real-cuadrillas','--comprobar-servidor-real'].some(x=>process.argv.includes(x))) throw new Error('Puerto alternativo solo para SQLite en memoria.');
+    if (process.argv.includes('--solo-navegacion-compartida') && ['--comprobar-servidor-real','--django-real-cuadrillas'].some(x=>process.argv.includes(x))) throw new Error('Navegación compartida solo admite SQLite ficticia.');
+    if (process.argv.includes('--solo-publicas-candidata') && ['--comprobar-servidor-real', '--django-real-cuadrillas'].some(x => process.argv.includes(x))) throw new Error('Pantallas públicas solo admiten SQLite ficticia.');
+    if (process.argv.includes('--solo-mi-perfil') && ['--comprobar-servidor-real', '--django-real-cuadrillas'].some(x => process.argv.includes(x))) throw new Error('Mi perfil solo admite SQLite ficticia.');
     if (process.argv.includes('--demo-registro-normal') && !process.argv.includes('--solo-autorregistro')) {
         throw new Error('La demostración normal solo admite la prueba aislada de autorregistro.');
     }
-    if (['--solo-invitaciones', '--solo-autorregistro', '--solo-asignacion-pendiente', '--solo-asignacion-rrhh', '--solo-filtros-rrhh', '--solo-envios-creacion', '--solo-opciones', '--solo-selectores', '--solo-detalle-personal', '--solo-paginacion-personal', '--solo-detalles', '--solo-ux-operaciones', '--solo-rendimiento', '--solo-historial', '--solo-perfiles', '--solo-arranque', '--solo-arranque-actualizacion'].some(modo => process.argv.includes(modo)) && (process.argv.includes('--comprobar-servidor-real') || process.argv.includes('--django-real-cuadrillas'))) {
+    if (['--solo-tema-neutro', '--solo-invitaciones', '--solo-autorregistro', '--solo-asignacion-pendiente', '--solo-asignacion-rrhh', '--solo-envios-creacion', '--solo-opciones', '--solo-selectores', '--solo-detalle-personal', '--solo-paginacion-personal', '--solo-detalles', '--solo-ux-operaciones', '--solo-rendimiento', '--solo-historial', '--solo-perfiles', '--solo-arranque', '--solo-arranque-actualizacion'].some(modo => process.argv.includes(modo)) && (process.argv.includes('--comprobar-servidor-real') || process.argv.includes('--django-real-cuadrillas'))) {
         throw new Error('Invitaciones solo se prueba con la demo SQLite aislada. No combinar servidores.');
     }
     if (process.argv.includes('--solo-sesiones') && (process.argv.includes('--comprobar-servidor-real') || process.argv.includes('--django-real-cuadrillas'))) throw new Error('Sesiones solo admite el servidor ficticio aislado.');
     const servidorReal = process.argv.includes('--comprobar-servidor-real');
+    if (process.argv.includes('--solo-carcasa-offline') && ['--comprobar-servidor-real', '--django-real-cuadrillas', '--demo-registro-normal'].some(modo => process.argv.includes(modo))) throw new Error('Carcasa offline solo admite WSGI y SQLite ficticios.');
     if (servidorReal) origen = 'http://127.0.0.1:8000';
     if (!servidorReal) {
     // Evitar conectar accidentalmente con otro proceso que ocupe el puerto de la demo.
     await new Promise((resolve, reject) => {
-        const puerto = net.createServer(); puerto.once('error', () => reject(new Error('Cierra la vista previa que ya usa el puerto 8001.')));
-        puerto.listen(8001, '127.0.0.1', () => puerto.close(resolve));
+        const puerto = net.createServer(); puerto.once('error', () => reject(new Error('El puerto de pruebas esta ocupado; no se conectara a otro servidor.')));
+        puerto.listen(puertoAislado, '127.0.0.1', () => puerto.close(resolve));
     });
-    const argumentos = process.argv.includes('--demo-registro-normal')
+    const argumentos = process.argv.includes('--solo-carcasa-offline')
+        ? ['-B', '-u', 'pruebas/servidor_arranque_pwa_aislado.py']
+        : process.argv.includes('--solo-publicas-candidata')
+        ? ['-B', '-u', 'pruebas/previsualizar_mejora_general.py']
+        : process.argv.includes('--demo-registro-normal')
         ? ['-B', '-u', 'manage.py', 'demostrar_registro', '--settings=agrokodit.settings_demostracion']
         : process.argv.includes('--django-real-cuadrillas')
         ? ['-B', '-u', '-m', 'administracion.servidor_pruebas_cuadrillas']
@@ -896,6 +1353,9 @@ async function principal() {
     if (process.argv.includes('--solo-reportes')) argumentos.push('--reportes', '--varios-aportes');
     if (process.argv.includes('--medir-qr') || process.argv.includes('--solo-historial') || process.argv.includes('--solo-perfiles')) argumentos.push('--tarjetas-temporero');
     if (process.argv.includes('--solo-perfiles')) argumentos.push('--jefe-cuadrilla', '--recursos-humanos');
+    if (process.argv.includes('--solo-mi-perfil')) argumentos.push('--jefe-cuadrilla', '--recursos-humanos');
+    if (process.argv.includes('--solo-tema-neutro') || process.argv.includes('--solo-texto-admin')) argumentos.push('--jefe-cuadrilla', '--recursos-humanos', '--tarjetas-temporero');
+    if (process.argv.includes('--solo-navegacion-compartida')) argumentos.push('--jefe-cuadrilla', '--recursos-humanos');
     if (process.argv.includes('--solo-invitaciones')) argumentos.push('--invitaciones', '--recursos-humanos');
     if (process.argv.includes('--solo-autorregistro') && !process.argv.includes('--demo-registro-normal')) argumentos.push('--invitaciones', '--autorregistro');
     if (process.argv.includes('--solo-asignacion-pendiente')) argumentos.push('--recursos-humanos');
@@ -906,7 +1366,7 @@ async function principal() {
     if (process.argv.includes('--solo-detalle-personal')) argumentos.push('--recursos-humanos', '--jefe-cuadrilla', '--asignacion-rrhh');
     if (process.argv.includes('--solo-opciones')) argumentos.push('--recursos-humanos', '--jefe-cuadrilla');
     if (process.argv.includes('--solo-rendimiento')) argumentos.push('--recursos-humanos', '--jefe-cuadrilla');
-    if (process.argv.includes('--solo-sesiones')) argumentos.push('--sesiones', '--jefe-cuadrilla', '--recursos-humanos');
+    if (process.argv.includes('--solo-sesiones')) argumentos.push('--sesiones', '--jefe-cuadrilla', '--recursos-humanos', '--varios-capachos');
     if (process.argv.includes('--solo-historial')) {
         argumentos.splice(0, argumentos.length, '-B', '-u', '-c', `
 import sys
@@ -972,14 +1432,15 @@ with patch('django.core.management.call_command', side_effect=comando):
     previsualizar_planillera.main()
 `);
     }
-    servidor = spawn(path.join(raiz, '.venv/Scripts/python.exe'), argumentos, {cwd: raiz, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
+    servidor = spawn(process.env.AGROKODIT_PYTHON_AISLADO || path.join(raiz, '.venv/Scripts/python.exe'), argumentos, {cwd: raiz, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
     let salida = '';
     servidor.stdout.on('data', valor => { salida += valor; });
     servidor.stderr.on('data', valor => { salida += valor; });
     await esperar(async () => {
         if (servidor.exitCode !== null) throw new Error('La demo local terminó antes de iniciar.');
-        if (!salida.includes('Starting development server')) return false;
-        return (await fetch('http://127.0.0.1:8001/accounts/login/')).ok;
+        if (!salida.includes('Starting development server') &&
+            !(process.argv.includes('--solo-carcasa-offline') && salida.includes('ENSAYO WSGI PROTEGIDO:'))) return false;
+        return (await fetch(origenFicticio + '/accounts/login/')).ok;
     }, 'demo SQLite en memoria');
     }
     navegador = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--disable-gpu', '--disable-background-mode', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + path.join(carpeta, 'perfil'), ...(process.argv.includes('--solo-flujo-cosechas') ? ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] : []), 'about:blank'], {windowsHide: true, stdio: 'ignore'});
@@ -995,6 +1456,11 @@ with patch('django.core.management.call_command', side_effect=comando):
     if (servidorReal) { await comprobarServidorReal(); return; }
     if (process.argv.includes('--solo-sesiones')) { await probarSesiones(); return; }
     if (process.argv.includes('--solo-perfiles')) { await probarPerfilesResponsivos(); return; }
+    if (process.argv.includes('--solo-mi-perfil')) { await probarMiPerfil(); return; }
+    if (process.argv.includes('--solo-tema-neutro')) { await probarTemaNeutro(); return; }
+    if (process.argv.includes('--solo-texto-admin')) { await probarTextoAdministrador(); return; }
+    if (process.argv.includes('--solo-navegacion-compartida')) { await probarNavegacionCompartida(); return; }
+    if (process.argv.includes('--solo-publicas-candidata')) { await probarPublicasCandidata(); return; }
     if (process.argv.includes('--solo-historial')) { await probarHistorialTemporero(); return; }
     if (process.argv.includes('--solo-invitaciones')) { await probarInvitaciones(); return; }
     if (process.argv.includes('--solo-autorregistro')) { await probarAutorregistro(); return; }
@@ -1022,7 +1488,7 @@ with patch('django.core.management.call_command', side_effect=comando):
     if (process.argv.includes('--solo-ux-global')) { await probarPWA(); return; }
     if (process.argv.includes('--solo-jornada-ux')) { await probarPWA(); return; }
     if (process.argv.includes('--medir-qr')) { await probarPWA(); return; }
-    if (['--solo-pwa', '--solo-offline', '--solo-ajustes', '--solo-recuperacion', '--solo-turnos', '--solo-sync-estados', '--solo-arranque', '--solo-arranque-actualizacion'].some(modo => process.argv.includes(modo))) { await probarPWA(); return; }
+    if (['--solo-pwa', '--solo-offline', '--solo-ajustes', '--solo-recuperacion', '--solo-turnos', '--solo-sync-estados', '--solo-arranque', '--solo-arranque-actualizacion', '--solo-carcasa-offline'].some(modo => process.argv.includes(modo))) { await probarPWA(); return; }
     for (const [rol, usuario] of [['administrador', '88888888-8'], ['temporero', '22222222-2'], ['planillera', '11111111-1']]) {
         if (process.argv.includes('--solo-planillera') && rol !== 'planillera') continue;
         console.log('Revisando ' + rol + ' en Edge con datos ficticios.');
@@ -1098,7 +1564,7 @@ with patch('django.core.management.call_command', side_effect=comando):
 }
 
 async function medirNavegacionLocal() {
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Medición exclusiva del servidor ficticio aislado');
+    assert.strictEqual(origen,origenFicticio,'Medición exclusiva del servidor ficticio aislado');
     async function iniciarTraza(){
         const frame=(await conexion.enviar('Page.getFrameTree')).frameTree.frame.id;
         const eventos=[];let completa=false;
@@ -1162,7 +1628,7 @@ async function medirNavegacionLocal() {
 }
 
 async function probarUXOperaciones() {
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Solo Django ficticio con SQLite en memoria');
+    assert.strictEqual(origen,origenFicticio,'Solo Django ficticio con SQLite en memoria');
     await conexion.enviar('Emulation.setFocusEmulationEnabled',{enabled:true});
     await entrar('88888888-8');await ir('/cuadrillas/');
     await conexion.evaluar(`(() => {
@@ -1306,9 +1772,9 @@ async function probarDetallesGeograficos() {
             for (const ancho of [320,390,768,1440]) {
                 await tamano(ancho);
                 await conexion.evaluar('document.documentElement.dataset.bsTheme='+JSON.stringify(tema));
-                await conexion.evaluar(`document.querySelector(${JSON.stringify(selector)}).click()`);
-                await esperar(()=>conexion.evaluar(`document.querySelector(${JSON.stringify(modal)}).classList.contains('show')`),'abrir detalles '+ruta);
-                await pausa(350);
+                await conexion.enviar('Page.bringToFront');
+                await conexion.evaluar(`(()=>{const m=document.querySelector(${JSON.stringify(modal)});m.dataset.ensayoEstado='abriendo';m.addEventListener('shown.bs.modal',()=>m.dataset.ensayoEstado='abierto',{once:true});document.querySelector(${JSON.stringify(selector)}).click()})()`);
+                await esperar(()=>conexion.evaluar(`document.querySelector(${JSON.stringify(modal)}).dataset.ensayoEstado==='abierto' && document.querySelector(${JSON.stringify(modal)}).classList.contains('show')`),'detalles abiertos y transición terminada '+ruta);
                 const datos=await conexion.evaluar(`(() => {
                     const m=document.querySelector(${JSON.stringify(modal)}), r=m.querySelector('.modal-dialog').getBoundingClientRect();
                     const fuera=Array.from(m.querySelectorAll('.modal-content *')).filter(el=>{
@@ -1323,11 +1789,11 @@ async function probarDetallesGeograficos() {
                 assert.ok(datos.etiqueta && !datos.texto.includes('Proximamente'));
                 assert.ok(esperados.every(texto=>datos.texto.includes(texto)),datos.texto);
                 assert.ok(datos.izquierda>=-1&&datos.derecha<=datos.ancho+1&&datos.fuera===0,'Modal sin desbordamiento: '+JSON.stringify(datos));
-                assert.strictEqual(datos.fondo,tema==='light'?'rgb(255, 255, 255)':'rgb(28, 43, 35)');
+                assert.strictEqual(datos.fondo,tema==='light'?'rgb(255, 255, 255)':'rgb(28, 48, 37)');
                 if((tema==='dark'&&ancho===390)||(tema==='light'&&ancho===1440))await captura('detalles-'+prefijo+'-'+tema+'-'+ancho);
-                await conexion.evaluar(`document.querySelector(${JSON.stringify(modal+' .modal-footer button')}).click()`);
-                await esperar(()=>conexion.evaluar('!document.querySelector(".modal.show")'),'cerrar detalles');
-                await pausa(350);
+                await conexion.enviar('Page.bringToFront');
+                await conexion.evaluar(`(()=>{const m=document.querySelector(${JSON.stringify(modal)});m.addEventListener('hidden.bs.modal',()=>m.dataset.ensayoEstado='cerrado',{once:true});m.querySelector('.modal-footer button').click()})()`);
+                await esperar(()=>conexion.evaluar(`document.querySelector(${JSON.stringify(modal)}).dataset.ensayoEstado==='cerrado' && !document.querySelector('.modal.show')`),'detalles cerrados y transición terminada');
             }
         }
         // La ventana existente de edición conserva sus datos y CSRF; no se guarda.
@@ -1365,51 +1831,78 @@ async function probarDetallesGeograficos() {
 }
 
 async function probarOpcionesUsuario() {
-    await conexion.enviar('Emulation.setFocusEmulationEnabled',{enabled:true});
+    const tecla = async (key, numero) => {
+        await conexion.enviar('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode:numero,...(key==='Enter'?{text:'\r'}:{})});
+        await conexion.enviar('Input.dispatchKeyEvent',{type:'keyUp',key,code:key,windowsVirtualKeyCode:numero});
+    };
+    const accesos = {
+        rrhh:['/recursos-humanos/','/invitaciones/'],
+        jefe:['/jefe-cuadrilla/?seccion=resumen','/jefe-cuadrilla/?seccion=integrantes','/jefe-cuadrilla/?seccion=registros'],
+        temporero:[], administrador:[],
+    };
+    let estados=0;
     for(const [rol,cuenta,ruta,menu] of [
         ['planillera','11111111-1','/planillera/','menuPlanillera'],
         ['rrhh','15151515-0','/recursos-humanos/','menuCuenta'],
         ['jefe','12121212-9','/jefe-cuadrilla/','menuCuenta'],
-        ['temporero','22222222-2','/','menuCuenta']
+        ['temporero','22222222-2','/','menuCuenta'],
+        ['administrador','88888888-8','/','menuCuenta'],
     ]){
         await entrar(cuenta); await ir(ruta);
-        assert.strictEqual(await conexion.evaluar(`Array.from(document.querySelectorAll('form[action="/accounts/logout/"]')).length`),1,'Una sola salida para '+rol);
-        assert.strictEqual(await conexion.evaluar('Boolean(document.getElementById("menuMovil"))'),false);
+        assert.strictEqual(await conexion.evaluar(`Array.from(document.querySelectorAll('form[action="/accounts/logout/"]')).length`),rol==='administrador'?3:1,'Cierres autorizados de '+rol);
+        assert.strictEqual(await conexion.evaluar('Boolean(document.getElementById("menuMovil"))'),rol==='administrador');
+        if(rol==='administrador') assert.ok(await conexion.evaluar('!!document.querySelector(".sidebar-animada") && !document.getElementById("menuPlanillera")'),'Administrador conserva su barra y Mi perfil, sin opciones de jornada');
+        else assert.strictEqual(await conexion.evaluar(`fetch('/cuadrillas/').then(async r=>{await r.arrayBuffer();return r.status})`),403,'El menú no concede permisos administrativos a '+rol);
         for(const tema of ['light','dark']){
             for(const ancho of [320,390,768,1440]){
                 await tamano(ancho);
+                await conexion.enviar('Page.bringToFront');
+                await esperar(()=>conexion.evaluar('document.visibilityState==="visible"'),'pestaña de opciones visible');
                 await conexion.evaluar('document.documentElement.dataset.bsTheme='+JSON.stringify(tema));
-                await pausa(200);
-                const selector=(ancho<992?'.navegacion-movil':'.navbar.d-lg-flex')+' .boton-configuracion';
+                const selector=(ancho<992?'.navegacion-movil':rol==='administrador'?'.tema-escritorio':'.navbar.d-lg-flex')+' .boton-configuracion';
                 const destino=await conexion.evaluar(`document.querySelector(${JSON.stringify(selector)}).getAttribute('data-bs-target')`);
                 assert.strictEqual(destino,'#'+menu);
                 assert.ok(await conexion.evaluar(`Boolean(document.querySelector(${JSON.stringify(selector+' .bi-gear')}))`));
-                await conexion.evaluar(`document.querySelector(${JSON.stringify(selector)}).click()`);
-                await esperar(()=>conexion.evaluar(`document.getElementById(${JSON.stringify(menu)}).classList.contains('show')`),'tuerquita de '+rol);
-                await pausa(350);
+                assert.ok(await conexion.evaluar(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});return b.getAttribute('aria-controls')===${JSON.stringify(menu)} && !!b.getAttribute('aria-label')})()`),'Botón etiquetado y asociado a su menú');
+                await conexion.evaluar(`window.__opcionesMostradas=false;document.getElementById(${JSON.stringify(menu)}).addEventListener('shown.bs.offcanvas',()=>window.__opcionesMostradas=true,{once:true});document.querySelector(${JSON.stringify(selector)}).focus()`);
+                if(tema==='dark') await tecla('Enter',13);
+                else await conexion.evaluar(`document.querySelector(${JSON.stringify(selector)}).click()`);
+                await esperar(()=>conexion.evaluar('window.__opcionesMostradas'),'tuerquita de '+rol);
+                await conexion.evaluar(`Promise.all(document.getElementById(${JSON.stringify(menu)}).getAnimations().map(a=>a.finished))`);
+                assert.ok(await conexion.evaluar(`(()=>{const m=document.getElementById(${JSON.stringify(menu)});return m.classList.contains('show') && getComputedStyle(m).transform==='none' && m.getAttribute('role')==='dialog' && m.getAttribute('aria-modal')==='true' && !!document.getElementById(m.getAttribute('aria-labelledby')) && m.contains(document.activeElement)})()`),'Menú estable, etiquetado y foco dentro');
                 assert.ok(await conexion.evaluar(`document.querySelector('#'+${JSON.stringify(menu)}+' form[action="/accounts/logout/"]').method==='post' && Boolean(document.querySelector('#'+${JSON.stringify(menu)}+' input[name=csrfmiddlewaretoken]'))`));
                 if(rol==='planillera'){
                     assert.ok(await conexion.evaluar('["sincronizarEntregas","respaldarPendientes","prepararJornada","recuperacionJornada"].every(id=>Boolean(document.getElementById(id)))'));
                 } else {
                     assert.ok(await conexion.evaluar('!document.getElementById("sincronizarEntregas")&&!document.getElementById("respaldarPendientes")'));
+                    assert.ok(await conexion.evaluar('!!document.querySelector(\'#menuCuenta a[href="/mi-perfil/"]\')'),'Mi perfil disponible para '+rol);
+                    assert.deepStrictEqual(await conexion.evaluar('Array.from(document.querySelectorAll("#menuCuenta nav a")).map(a=>a.getAttribute("href"))'),accesos[rol],'Solo accesos propios de '+rol);
+                    if(rol==='rrhh' || rol==='jefe'){
+                        assert.strictEqual(await conexion.evaluar('document.querySelector("#menuCuenta nav").getBoundingClientRect().width>0'),ancho<992,'Accesos operativos en menú solo móvil');
+                        assert.strictEqual(await conexion.evaluar('document.querySelector(".secciones-navbar").getBoundingClientRect().width>0'),ancho>=992,'Accesos principales en escritorio');
+                    }
                 }
                 await sinDesbordamiento('opciones '+rol+' '+tema+' '+ancho);
                 if((ancho===390&&tema==='dark')||(ancho===1440&&tema==='light'))await captura('opciones-'+rol+'-'+tema+'-'+ancho);
-                await conexion.evaluar(`bootstrap.Offcanvas.getInstance(document.getElementById(${JSON.stringify(menu)})).hide()`);
-                await esperar(()=>conexion.evaluar('!document.querySelector(".offcanvas.show")'),'cerrar opciones');
-                await pausa(350);
+                await conexion.evaluar(`window.__opcionesCerradas=false;document.getElementById(${JSON.stringify(menu)}).addEventListener('hidden.bs.offcanvas',()=>window.__opcionesCerradas=true,{once:true})`);
+                if(tema==='dark') await tecla('Escape',27);
+                else await conexion.evaluar(`document.querySelector('#'+${JSON.stringify(menu)}+' [data-bs-dismiss="offcanvas"]').click()`);
+                await esperar(()=>conexion.evaluar('window.__opcionesCerradas && !document.querySelector(".offcanvas.show") && !document.querySelector(".offcanvas-backdrop")'),'cerrar opciones');
+                assert.ok(await conexion.evaluar(`document.activeElement===document.querySelector(${JSON.stringify(selector)})`),'Foco devuelto a la tuerquita');
+                estados++;
             }
+        }
+        if(rol==='administrador'){
+            await tamano(390);
+            await conexion.evaluar('document.querySelector(".navbar-toggler").click()');
+            await esperar(()=>conexion.evaluar('document.getElementById("menuMovil").classList.contains("show")'),'menú administrativo conservado');
+            assert.strictEqual(await conexion.evaluar('document.querySelector(".navbar-toggler").getAttribute("aria-expanded")'),'true');
+            assert.deepStrictEqual(await conexion.evaluar('Array.from(document.querySelectorAll("#menuMovil .nav-link")).map(a=>a.getAttribute("href"))'),['/','/predios/','/huertos/','/cuarteles/','/trabajadores/','/invitaciones/','/cuadrillas/']);
         }
         await conexion.evaluar(`document.querySelector('#'+${JSON.stringify(menu)}+' form[action="/accounts/logout/"]').requestSubmit()`);
         await esperar(()=>conexion.evaluar('location.pathname==="/accounts/login/"&&Boolean(document.getElementById("formLogin"))'),'cerrar sesión de '+rol);
     }
-    await entrar('88888888-8'); await ir('/');
-    assert.ok(await conexion.evaluar('!document.getElementById("menuCuenta")&&!document.getElementById("menuPlanillera")&&Boolean(document.querySelector(".sidebar-animada"))'));
-    await tamano(390);
-    await conexion.evaluar('document.querySelector(".navbar-toggler").click()');
-    await esperar(()=>conexion.evaluar('document.getElementById("menuMovil").classList.contains("show")'),'menú administrativo conservado');
-    assert.strictEqual(await conexion.evaluar('document.querySelectorAll("#menuMovil .nav-link").length'),7);
-    console.log('OK opciones: cuatro roles, tuerquita, una salida POST/CSRF, acciones por rol, funciones de jornada y cierre real de sesión; 320/390/768/1440 claro/oscuro. Administrador intacto. Capturas: '+carpeta);
+    console.log('OK opciones: '+estados+' estados, cinco roles; accesos propios sin duplicados en escritorio y disponibles en móvil, Mi perfil administrativo, GET administrativo rechazado para otros roles, POST/CSRF, jornada conservada, clic/Enter/Escape/foco y cierre real de sesión. 320/390/768/1440 claro/oscuro. Capturas: '+carpeta);
 }
 
 async function probarAsignacionPendiente() {
@@ -1470,7 +1963,7 @@ async function probarAsignacionPendiente() {
 
 async function probarAutorregistro() {
     // Django real, usuarios ficticios y SQLite en memoria; no utilizar servidor de producción.
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Autorregistro solo en el servidor ficticio aislado');
+    assert.strictEqual(origen,origenFicticio,'Autorregistro solo en el servidor ficticio aislado');
     await conexion.enviar('Emulation.setFocusEmulationEnabled',{enabled:true});
     await ir('/accounts/login/');
     for(const tema of ['light','dark']){
@@ -1621,7 +2114,7 @@ async function probarAutorregistro() {
 }
 
 async function probarRegistroDosPasos(codigo, abrirPublica) {
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Solo SQLite ficticia');
+    assert.strictEqual(origen,origenFicticio,'Solo SQLite ficticia');
     const modalAbierto=()=>esperar(()=>conexion.evaluar('document.getElementById("modalTuInvitacion").open && document.getElementById("registroInvitacion").hidden'),'paso uno exclusivo');
     const pasoDos=()=>esperar(()=>conexion.evaluar('!document.getElementById("modalTuInvitacion").open && !document.getElementById("registroInvitacion").hidden && !document.getElementById("invitacionComprobada").hidden'),'respuesta real permite paso dos');
     const errorPrevio=()=>esperar(()=>conexion.evaluar('!document.getElementById("errorComprobacionInvitacion").hidden && !document.getElementById("continuarInvitacion").disabled'),'error corregible en paso uno');
@@ -1802,7 +2295,7 @@ async function probarInvitaciones() {
 
 
 async function probarSelectoresDinamicos() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Selectores solo con SQLite ficticio');
+    assert.strictEqual(origen, origenFicticio, 'Selectores solo con SQLite ficticio');
     await conexion.enviar('Emulation.setFocusEmulationEnabled', {enabled: true});
     for (const [rol, cuenta, ruta] of [
         ['administrador', '88888888-8', '/trabajadores/'],
@@ -1919,7 +2412,7 @@ async function cerrarDetallePersonal(teclado = false) {
     await esperar(() => conexion.evaluar("!document.querySelector('.modal-backdrop') && document.activeElement===window.__origenDetallePersonal"), 'cierre y foco de detalle');
 }
 async function probarPaginacionPersonal() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Solo SQLite ficticia');
+    assert.strictEqual(origen, origenFicticio, 'Solo SQLite ficticia');
     await conexion.enviar('Emulation.setFocusEmulationEnabled', {enabled:true});
     await entrar('88888888-8');
     for (const ancho of [1440,320]) for (const tema of ['light','dark']) {
@@ -1985,7 +2478,7 @@ async function probarPaginacionPersonal() {
 }
 
 async function probarDetallePersonal() {
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Detalle solo con SQLite ficticio');
+    assert.strictEqual(origen,origenFicticio,'Detalle solo con SQLite ficticio');
     await conexion.enviar('Emulation.setFocusEmulationEnabled',{enabled:true});
     for (const [rol,cuenta,ruta] of [['administrador','88888888-8','/trabajadores/'],['rrhh','15151515-0','/recursos-humanos/']]) {
         await entrar(cuenta); await ir(ruta); await tamano(390);
@@ -2427,7 +2920,7 @@ async function probarCacheCuadrillas() {
             if (peticion.url === '/static/administracion/js/gestion_cuadrillas.js?v=modal-4') actuales++;
             const cuerpo=[]; for await (const parte of peticion) cuerpo.push(parte);
             const cabeceras={...peticion.headers}; delete cabeceras.connection;
-            const destino=await fetch('http://127.0.0.1:8001'+peticion.url,{method:peticion.method,headers:cabeceras,
+            const destino=await fetch(origenFicticio+peticion.url,{method:peticion.method,headers:cabeceras,
                 body:['GET','HEAD'].includes(peticion.method)?undefined:Buffer.concat(cuerpo),redirect:'manual'});
             respuesta.statusCode=destino.status;
             for(const [nombre,valor] of destino.headers) if(!['content-length','content-encoding','connection','set-cookie'].includes(nombre)) respuesta.setHeader(nombre,valor);
@@ -2474,7 +2967,7 @@ async function probarCacheCuadrillas() {
 }
 
 async function probarGestionCuadrillas() {
-    let origenAislado = 'http://127.0.0.1:8001';
+    let origenAislado = origenFicticio;
     if (process.argv.includes('--django-real-cuadrillas')) {
         assert.ok(proxyPWA?.listening && servidor?.exitCode === null, 'Proxy y servidor ficticio propios en ejecución');
         const direccion = proxyPWA.address();
@@ -2594,7 +3087,7 @@ async function probarJefeCuadrilla() {
     await conexion.evaluar(`document.querySelector('.navegacion-movil [data-bs-target="#menuCuenta"]').click()`);
     await esperar(() => conexion.evaluar('document.getElementById("menuCuenta").classList.contains("show")'), 'opciones del jefe');
     const enlaces = await conexion.evaluar('Array.from(document.querySelectorAll("#menuCuenta nav a")).map(el=>el.textContent.trim())');
-    assert.deepStrictEqual(enlaces, ['Mis Cuadrillas']);
+    assert.deepStrictEqual(enlaces, ['Resumen','Integrantes','Registros']);
     assert.ok(await conexion.evaluar('document.querySelector("#menuCuenta form").method === "post" && Boolean(document.querySelector("#menuCuenta [name=csrfmiddlewaretoken]"))'));
     await conexion.evaluar('bootstrap.Offcanvas.getInstance(document.getElementById("menuCuenta")).hide()');
     await pausa(350);
@@ -2851,7 +3344,7 @@ async function abrirNuevoPredio() {
 }
 
 async function probarEnviosCreacion() {
-    assert.strictEqual(origen,'http://127.0.0.1:8001','Solo SQLite ficticia');
+    assert.strictEqual(origen,origenFicticio,'Solo SQLite ficticia');
     await entrar('15151515-0');
     await esperar(()=>conexion.evaluar('!!window.AgroEnvios'),'componente común cargado');
     await conexion.enviar('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -2986,7 +3479,7 @@ async function probarEnviosCreacion() {
 }
 
 async function probarFiltrosRRHH() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Filtros solo en SQLite aislada');
+    assert.strictEqual(origen, origenFicticio, 'Filtros solo en SQLite aislada');
     await entrar('15151515-0');
     await ir('/recursos-humanos/');
     assert.ok(await conexion.evaluar('document.querySelectorAll(".personal-tarjeta").length>0'));
@@ -3051,7 +3544,7 @@ async function probarFiltrosRRHH() {
 }
 
 async function probarAsignacionRRHH() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Asignación solo con SQLite en memoria');
+    assert.strictEqual(origen, origenFicticio, 'Asignación solo con SQLite en memoria');
     await entrar('15151515-0');
     await ir('/recursos-humanos/?asignacion=pendientes');
     const ruta = await conexion.evaluar("document.querySelector('a[href$=\"/asignar/\"]').getAttribute('href')");
@@ -3097,6 +3590,71 @@ async function probarAsignacionRRHH() {
     console.log('Capturas ficticias: ' + carpeta + ' (' + capturas.join(', ') + ')');
 }
 
+async function probarCarcasaOffline() {
+    const actualizado = process.argv.includes('--worker-carcasa-anterior');
+    const listo = () => esperar(() => conexion.evaluar(
+        'document.getElementById("preparacionVisible")?.dataset.estado === "lista"'), 'modo offline preparado', 90000);
+    const pendientes = () => conexion.evaluar(`new Promise((ok,no)=>{const q=indexedDB.open('agrokodit-jornada-v1');
+        q.onerror=()=>no(q.error);q.onsuccess=()=>{const db=q.result,r=db.transaction('pendientes').objectStore('pendientes').getAll();
+        r.onsuccess=()=>{db.close();ok(r.result.map(p=>({uuid:p.uuid,fecha:p.fecha,cantidad:p.cantidad})));};};})`);
+    const red = async offline => {
+        fallosOffline.sinRed = offline;
+        await conexion.enviar('Network.emulateNetworkConditions', {offline,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+        await esperar(() => conexion.evaluar(`navigator.onLine === ${!offline}`), 'red de página y proxy aislados');
+    };
+    await entrar('11111111-1', false); await listo();
+    const preparado = await conexion.evaluar(`(async()=>{
+        const r=await navigator.serviceWorker.ready, nombres=await caches.keys();
+        const publica=new URL('/pwa/entregas/',location.origin).href;
+        return {control:!!navigator.serviceWorker.controller,
+            recursos:await new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data);navigator.serviceWorker.controller.postMessage({type:'VERIFICAR_PUBLICA'},[c.port2]);}),
+            caches:nombres.filter(n=>/^agrokodit-publica-v\\d+$/.test(n)),
+            carcasa:!!(await caches.match(publica)),ruta:new URL(r.scope).pathname};})()`);
+    assert.ok(preparado.control && preparado.recursos.ok && preparado.recursos.verificado && preparado.carcasa);
+    assert.strictEqual(preparado.ruta, '/');
+    console.log('Preparación comprobada antes del corte: '+JSON.stringify(preparado));
+    let anteriores = [];
+    if (actualizado) {
+        await red(true);
+        await buscarYSeleccionarTrabajador('22222222-2');
+        await conexion.evaluar('document.getElementById("formRegistroCosecha").requestSubmit()');
+        await esperar(async()=>(await pendientes()).length===1, 'pendiente ficticio anterior');
+        anteriores = await pendientes();
+        fallosOffline.modo='error';
+        await red(false);
+        await conexion.evaluar("localStorage.setItem('ensayo-carcasa-conservar','si')");
+        fallosOffline.workerCarcasaAnterior=false;
+        await conexion.evaluar('(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();})()');
+        await esperar(()=>conexion.evaluar('!!document.querySelector("#actualizacionAgroKODIT button")'),'actualización disponible');
+        await conexion.evaluar('window.__antesRelevo=true;document.querySelector("#actualizacionAgroKODIT button").click()');
+        await esperar(()=>conexion.evaluar('window.__antesRelevo===undefined && !!document.getElementById("jornadaOffline")'),'relevo del worker');
+        await listo();
+        assert.deepStrictEqual(await pendientes(), anteriores);
+        assert.strictEqual(await conexion.evaluar("localStorage.getItem('ensayo-carcasa-conservar')"),'si');
+    }
+    await conexion.enviar('Page.bringToFront');
+    await red(true);
+    // Misma navegación automática de sesión que la captura del usuario, no goto artificial.
+    await conexion.evaluar('document.dispatchEvent(new Event("visibilitychange"))');
+    await esperar(()=>conexion.evaluar('document.readyState === "complete" && (document.getElementById("jornadaOffline")?.dataset.publica === "si" || !!document.querySelector(".error-code"))'),
+        'carcasa pública o error reproducido');
+    const estado = await conexion.evaluar(`({publica:document.getElementById('jornadaOffline')?.dataset.publica==='si',
+        ruta:location.pathname,error:document.querySelector('.error-code')?.textContent.trim()||null})`);
+    await captura(estado.publica ? 'carcasa-offline-corregida' : 'carcasa-offline-fallo');
+    assert.ok(estado.publica, 'Navegación offline falló pese a Listo y caché completa: '+JSON.stringify(estado));
+    assert.strictEqual(estado.ruta, '/pwa/entregas/');
+    await listo();
+    assert.deepStrictEqual(await pendientes(), anteriores);
+    assert.ok(await conexion.evaluar("caches.has('agrokodit-publica-v36')"), 'Recursos preparados por la versión corregida');
+    await conexion.enviar('Page.reload'); await listo();
+    assert.deepStrictEqual(await pendientes(), anteriores);
+    assert.ok(await conexion.evaluar(`(async()=>{for(const n of await caches.keys()){
+        const c=await caches.open(n);if((await c.keys()).some(q=>['/planillera/','/sesion/estado/'].includes(new URL(q.url).pathname)))return false;}return true;})()`));
+    console.log('OK carcasa offline: '+(actualizado?'actualización v34, pendiente y almacenamiento conservados':'instalación nueva')+
+        '; navegación automática, URL pública explícita y recarga. Mismo WSGI/DEBUG=False del ensayo; SQLite ficticio, sin Atlas.');
+    console.log('Evidencia aislada: '+carpeta);
+}
+
 async function probarArranqueOffline() {
     assert.ok(origen.startsWith('http://127.0.0.1:'), 'Solo proxy local y SQLite');
     const anterior = process.argv.includes('--solo-arranque-actualizacion');
@@ -3112,7 +3670,7 @@ async function probarArranqueOffline() {
                 aplicada:!!enlace.sheet && enlace.sheet.cssRules.length>0,
                 color:getComputedStyle(document.documentElement).getPropertyValue('--app-acento').trim()};
         })()`);
-        assert.strictEqual(estilos.version, '?v=barra-2', 'La página solicita el CSS actual');
+        assert.strictEqual(estilos.version, '?v=tema-neutro-2', 'La página solicita el CSS actual');
         assert.ok(estilos.cacheada && estilos.css && estilos.aplicada && estilos.color, 'URL exacta del tema preparada y aplicada, también sin red: '+JSON.stringify(estilos));
     };
     const pendientes = () => conexion.evaluar("new Promise(resolve=>{const r=indexedDB.open('agrokodit-jornada-v1');r.onsuccess=()=>{const db=r.result,q=db.transaction('pendientes').objectStore('pendientes').getAll();q.onsuccess=()=>{db.close();resolve(q.result.map(p=>({uuid:p.uuid,fecha:p.fecha,cantidad:p.cantidad})));};};})");
@@ -3184,9 +3742,9 @@ async function probarArranqueOffline() {
         fallosOffline.workerAnterior = false;
         await ir('/planillera/');
         if (process.argv.includes('--worker-css-anterior')) {
-            // v30 ya cumple el protocolo: aplicar mediante el consentimiento existente.
+            // v32 ya cumple el protocolo: aplicar mediante el consentimiento existente.
             await conexion.evaluar('(async()=>{window.__antesActualizarTema=true;const r=await navigator.serviceWorker.getRegistration();await r.update();})()');
-            await esperar(() => conexion.evaluar('!!document.querySelector("#actualizacionAgroKODIT button")'), 'actualización v30 disponible');
+            await esperar(() => conexion.evaluar('!!document.querySelector("#actualizacionAgroKODIT button")'), 'actualización v32 disponible');
             await conexion.evaluar('document.querySelector("#actualizacionAgroKODIT button").click()');
             await esperar(() => conexion.evaluar('window.__antesActualizarTema === undefined && document.readyState === "complete" && !!document.getElementById("jornadaOffline")'), 'recarga tras aceptar el worker nuevo');
         }
@@ -3240,11 +3798,11 @@ async function probarArranqueOffline() {
     await conexion.evaluar("document.getElementById('sincronizarEntregas').click()");
     await esperar(async () => (await pendientes()).length === 0, 'acuse retira únicamente el pendiente confirmado', 60000);
     assert.ok((fallosOffline.cargas || []).filter(p => p.uuid === original.uuid).length >= 1);
-    console.log('OK arranque ' + (anterior ? 'desde worker '+(process.argv.includes('--worker-css-anterior')?'v30':'v21')+' y almacenamiento existente' : 'desde instalación nueva, sin casilla de recordar') + ': preparación automática, ' + (anterior ? 'actualización con pendiente previo' : 'interrupción/reintento') + ', HTTP 502 simulado, cierre completo de Edge, start_url, recarga offline, UUID conservado y sincronización. Android/tunnel real pendientes.');
+    console.log('OK arranque ' + (anterior ? 'desde worker '+(process.argv.includes('--worker-css-anterior')?'v32':'v21')+' y almacenamiento existente' : 'desde instalación nueva, sin casilla de recordar') + ': preparación automática, ' + (anterior ? 'actualización con pendiente previo' : 'interrupción/reintento') + ', HTTP 502 simulado, cierre completo de Edge, start_url, recarga offline, UUID conservado y sincronización. Android/tunnel real pendientes.');
 }
 
 async function probarPerfilesResponsivos() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Solo SQLite aislado');
+    assert.strictEqual(origen, origenFicticio, 'Solo SQLite aislado');
     const resultados = [], referencias = {};
     async function comprobar(nombre, ancho) {
         const datos = await conexion.evaluar(`(() => {
@@ -3324,7 +3882,7 @@ async function probarPerfilesResponsivos() {
 }
 
 async function probarHistorialTemporero() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001', 'Solo SQLite desechable para estas pruebas');
+    assert.strictEqual(origen, origenFicticio, 'Solo SQLite desechable para estas pruebas');
     await tamano(1440);
     await entrar('22222222-2');
     await ir('/historial/');
@@ -3538,7 +4096,7 @@ async function probarHistorialTemporero() {
 }
 
 async function probarSesiones() {
-    assert.strictEqual(origen, 'http://127.0.0.1:8001');
+    assert.strictEqual(origen, origenFicticio);
     const estado = () => conexion.evaluar(`fetch('/sesion/estado/',{cache:'no-store'}).then(async r=>({status:r.status,dato:await r.json()}))`);
     const listo = () => esperar(() => conexion.evaluar('!document.documentElement.classList.contains("sesion-verificando")'), 'sesión confirmada');
     const cerrarSesion = () => conexion.evaluar(`(async()=>{
@@ -3549,20 +4107,23 @@ async function probarSesiones() {
         const anterior=navegador;
         await conexion.enviar('Browser.close'); conexion.ws.close();
         await esperar(()=>anterior.exitCode!==null,'cierre de Edge antes de reabrir');
-        await pausa(1500);
-        let intentos=0;
-        const iniciar=()=>spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',[
+        let puertoNuevo = null, salida = '';
+        navegador=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',[
                 '--headless=new','--disable-gpu','--disable-background-mode','--no-first-run','--no-default-browser-check',
                 '--remote-debugging-port=0','--user-data-dir='+path.join(carpeta,'perfil'),'about:blank'],
-                {windowsHide:true,stdio:'ignore'});
-        navegador=iniciar();
+                {windowsHide:true,stdio:['ignore','ignore','pipe']});
+        navegador.stderr.on('data', valor => {
+            salida += valor;
+            const escucha = salida.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
+            if (escucha) puertoNuevo = escucha[1];
+        });
         const pestanas=await esperar(async()=>{
-            // Windows puede mantener brevemente el bloqueo; nunca borrar el perfil.
-            if(navegador.exitCode!==null && intentos++<2) { await pausa(1500); navegador=iniciar(); return false; }
-            const puerto=fs.readFileSync(path.join(carpeta,'perfil','DevToolsActivePort'),'utf8').split('\n')[0];
-            const lista=await(await fetch('http://127.0.0.1:'+puerto+'/json/list')).json();
-            depuracion=puerto;
-            return lista;
+            // Leer el archivo anterior mientras Edge lo sustituye provocaba
+            // WinError 0x20. Esperar su anuncio real, sin tocar el perfil.
+            if (!puertoNuevo) return false;
+            const lista=await(await fetch('http://127.0.0.1:'+puertoNuevo+'/json/list')).json();
+            depuracion=puertoNuevo;
+            return lista.some(p=>p.type==='page') ? lista : false;
         },'reapertura del perfil ficticio',40000);
         conexion=new CDP(pestanas.find(p=>p.type==='page').webSocketDebuggerUrl);
         await conexion.enviar('Page.enable');await conexion.enviar('Network.enable');
@@ -3581,7 +4142,14 @@ async function probarSesiones() {
         return (await fetch('/__pruebas/sesion/caducar/',{method:'POST',headers:{'X-CSRFToken':t}})).status;
     })()`);
     assert.strictEqual(expiracion,200);
+    const antesRegreso = await conexion.evaluar('window.AgroSesion.diagnostico().eventos.length');
+    const rutaAntesRegreso = await conexion.evaluar('location.pathname + location.search');
     await conexion.evaluar(`document.dispatchEvent(new Event('visibilitychange'))`);
+    assert.strictEqual(await conexion.evaluar('window.AgroSesion.diagnostico().eventos.length'), antesRegreso,
+        'Un regreso ordinario reciente conserva la vigencia de 30 segundos');
+    assert.strictEqual(await conexion.evaluar('location.pathname + location.search'), rutaAntesRegreso);
+    assert.strictEqual((await estado()).status, 401, 'El servidor rechaza la sesión vencida aunque el sondeo ordinario no se repita');
+    await conexion.evaluar("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
     await esperar(()=>conexion.evaluar('location.pathname==="/accounts/login/" && !!document.getElementById("formLogin")'),'sesión caducada lleva al login');
     assert.ok(await conexion.evaluar('!document.getElementById("miCodigoQR")'),'No queda QR privado incompleto');
     const historial=await conexion.enviar('Page.getNavigationHistory');
@@ -3609,6 +4177,8 @@ async function probarSesiones() {
     console.log('Reapertura Edge sin recordar: '+(restauradaSinRecordar?'el navegador restauró una cookie de sesión; no es una autorización de 24 horas':'login, cookie de sesión no restaurada'));
     await entrar('22222222-2');await listo();
     // Cambiar de cuenta mediante otra pestaña real, conservando la página anterior.
+    await conexion.evaluar("bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('menuCuenta')).show()");
+    await esperar(() => conexion.evaluar("document.getElementById('menuCuenta').classList.contains('show')"), 'menú privado abierto antes del cambio de cuenta');
     const vieja=conexion;
     const tab=await(await fetch('http://127.0.0.1:'+depuracion+'/json/new?'+encodeURIComponent(origen+'/'),{method:'PUT'})).json();
     const nueva=new CDP(tab.webSocketDebuggerUrl);
@@ -3616,17 +4186,65 @@ async function probarSesiones() {
     conexion=nueva;await ir('/');await listo();await cerrarSesion();await ir('/accounts/login/');
     await conexion.evaluar(`document.querySelector('[name=username]').value='11111111-1';document.querySelector('[name=password]').value='AgroKODIT-demo-2026!';document.getElementById('formLogin').requestSubmit()`);
     await esperar(()=>conexion.evaluar('location.pathname==="/planillera/" && document.readyState==="complete"'),'cambio a Planillera');
+    assert.ok(await vieja.evaluar("document.documentElement.classList.contains('sesion-verificando')"), 'La pestaña anterior queda protegida antes de volver a ella');
+    assert.strictEqual(await vieja.evaluar("getComputedStyle(document.getElementById('contenidoAplicacion')).visibility"), 'hidden');
+    assert.strictEqual(await vieja.evaluar("getComputedStyle(document.querySelector('#menuCuenta button')).visibility"), 'hidden', 'También se oculta el menú privado que estaba abierto');
+    assert.ok(await vieja.evaluar("(()=>{const b=document.querySelector('#menuCuenta button');b.focus();return document.activeElement!==b;})()"), 'El teclado no puede usar los controles de la cuenta anterior');
     conexion=vieja;await conexion.enviar('Page.bringToFront');
     await conexion.evaluar('document.dispatchEvent(new Event("visibilitychange"))');
     await esperar(()=>conexion.evaluar('location.pathname==="/planillera/" && document.readyState==="complete"'),'página antigua reconoce nueva cuenta');
     await listo();assert.ok(await conexion.evaluar('!document.getElementById("miCodigoQR")'),'No se muestra el QR de la cuenta anterior');
+    await vieja.enviar('Target.closeTarget', {targetId: tab.id});
     nueva.ws.close();
     for(const [usuario,destino] of [['88888888-8','/'],['12121212-9','/jefe-cuadrilla/'],['15151515-0','/recursos-humanos/']]) {
         await entrar(usuario);await listo();assert.strictEqual(await conexion.evaluar('location.pathname'),destino);
     }
     await cerrarSesion();await conexion.enviar('Page.navigate',{url:origen+'/pwa/mi-qr/'});
     await esperar(()=>conexion.evaluar('location.pathname==="/accounts/login/" && !!document.getElementById("formLogin")'),'carcasa QR online sin sesión llega al login');
+    await probarPendientesEntreCuentas();
     console.log('OK sesiones: caducidad real SQLite, QR, cookies de otro proyecto, recordar/no recordar, cierre/reapertura Edge, logout, Atrás, recarga, cambio de cuenta en otra pestaña y cinco roles. Sin Atlas ni perfiles habituales.');
+}
+
+async function probarPendientesEntreCuentas() {
+    const pendientes = () => conexion.evaluar(`new Promise(resolve=>{const r=indexedDB.open('agrokodit-jornada-v1');r.onsuccess=()=>{const db=r.result,q=db.transaction('pendientes').objectStore('pendientes').getAll();q.onsuccess=()=>{db.close();resolve(q.result);};};})`);
+    let posts = 0;
+    const contar = evento => {
+        if (evento.method === 'Network.requestWillBeSent' && evento.params.request.method === 'POST'
+                && new URL(evento.params.request.url).pathname === '/planillera/offline/sincronizar/') posts++;
+    };
+    await entrar('11111111-1', true); conexion.alEvento = contar;
+    await esperar(() => conexion.evaluar("document.getElementById('preparacionVisible')?.textContent.includes('Listo para trabajar sin conexión') && navigator.serviceWorker.controller"), 'cuenta original preparada', 60000);
+    await conexion.enviar('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+    await esperar(() => conexion.evaluar('navigator.onLine === false'), 'desconexión del perfil ficticio');
+    await conexion.evaluar("document.dispatchEvent(new Event('visibilitychange'))");
+    await esperar(() => conexion.evaluar("document.getElementById('jornadaOffline')?.dataset.publica==='si' && document.querySelector('#id_trabajador option[value]:not([value=\"\"])')"), 'carcasa original preparada offline');
+    assert.strictEqual((await pendientes()).length, 0);
+    await buscarYSeleccionarTrabajador('99999999-9');
+    await esperar(() => conexion.evaluar("!document.getElementById('botonRegistrarCosecha').disabled"), 'formulario offline listo para la entrega ficticia');
+    await conexion.evaluar("document.getElementById('formRegistroCosecha').requestSubmit()");
+    await esperar(async () => (await pendientes()).length === 1, 'pendiente de la cuenta original');
+    const original = (await pendientes())[0], vieja = conexion;
+    const target = await vieja.enviar('Target.createTarget', {url: 'about:blank'});
+    const lista = await (await fetch('http://127.0.0.1:' + depuracion + '/json/list')).json();
+    const nueva = new CDP(lista.find(p => p.id === target.targetId).webSocketDebuggerUrl);
+    await nueva.enviar('Page.enable'); await nueva.enviar('Network.enable'); nueva.alEvento = contar;
+    conexion = nueva; await ir('/mi-perfil/');
+    await conexion.evaluar(`(async()=>{const t=document.querySelector('form[action$="/logout/"] [name=csrfmiddlewaretoken]').value;await fetch('/accounts/logout/',{method:'POST',headers:{'X-CSRFToken':t}});})()`);
+    await ir('/accounts/login/');
+    assert.ok(await vieja.evaluar("document.documentElement.classList.contains('sesion-verificando')"), 'Logout en otra pestaña bloquea también la carcasa anterior sin conexión');
+    await conexion.evaluar("document.querySelector('[name=username]').value='31313131-9';document.querySelector('[name=password]').value='AgroKODIT-demo-2026!';document.getElementById('formLogin').requestSubmit()");
+    await esperar(() => conexion.evaluar("location.pathname==='/planillera/' && document.readyState==='complete' && !!document.getElementById('contenidoAplicacion')"), 'segunda Planillera autenticada');
+    const cuentaNueva = await conexion.evaluar('document.body.dataset.enviosCuenta');
+    conexion = vieja;
+    assert.deepStrictEqual((await pendientes())[0], original, 'Pendiente completo, firma y propietario conservados antes de reconectar');
+    await conexion.enviar('Network.emulateNetworkConditions', {offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+    await conexion.enviar('Page.bringToFront');
+    await esperar(() => conexion.evaluar(`location.pathname==='/planillera/' && document.readyState==='complete' && document.body.dataset.enviosCuenta===${JSON.stringify(cuentaNueva)} && !document.documentElement.classList.contains('sesion-verificando')`), 'página nueva validada con la segunda cuenta');
+    await esperar(() => conexion.evaluar("document.getElementById('estadoJornada').textContent.includes('Pendientes: 0')"), 'contador de la segunda cuenta no incluye entregas ajenas');
+    assert.deepStrictEqual(await pendientes(), [original], 'No borrar, modificar ni transferir el pendiente de la cuenta original');
+    assert.strictEqual(posts, 0, 'Ningún POST de sincronización bajo la segunda identidad');
+    nueva.ws.close();
+    console.log('OK dos cuentas: logout, bloqueo offline, nueva Planillera, pendiente/firma/UUID/propietario intactos y cero POST de sincronización ajena.');
 }
 
 principal().catch(error => { console.error(error.stack); console.error('Archivos de prueba: ' + carpeta); process.exitCode = 1; }).finally(async () => {

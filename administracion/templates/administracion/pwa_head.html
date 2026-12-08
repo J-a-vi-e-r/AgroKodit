@@ -3,7 +3,8 @@
 <link rel="manifest" href="{% url 'pwa_manifest' %}">
 <meta name="theme-color" content="#198754">
 <style>
-html.sesion-verificando body > :not(.sesion-aviso) { visibility: hidden !important; }
+html.sesion-verificando body > :not(.sesion-aviso),
+html.sesion-verificando body > :not(.sesion-aviso) * { visibility: hidden !important; }
 .sesion-aviso { position: fixed; right: 1rem; bottom: 1rem; max-width: min(25rem, calc(100vw - 2rem)); display: flex; align-items: center; gap: .65rem; padding: .8rem 1rem; border-radius: .85rem; background: var(--bs-body-bg, white); color: var(--bs-body-color, #21332b); border: 1px solid var(--app-borde, #b8cec1); box-shadow: 0 .25rem 1rem #0001; z-index: 2100; font-size: .85rem; }
 .sesion-aviso p { margin: 0; }
 .sesion-aviso button { flex-shrink: 0; padding: .65rem .8rem; color: white; background: #198754; border: 0; border-radius: .5rem; }
@@ -15,6 +16,6 @@ html.sesion-verificando .sesion-aviso { inset: 30vh 1rem auto; margin: auto; pad
 @media (max-width: 767.98px) { .sesion-aviso { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .sesion-indicador { animation: none; border-color: #198754; } }
 </style>
-<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-4" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
+<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-5" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
 <link rel="icon" type="image/png" href="{% static 'administracion/pwa/icon-192.png' %}">
 <script defer src="{% static 'administracion/pwa/registro.js' %}?v=arranque-1" data-service-worker="{% url 'pwa_service_worker' %}"></script>

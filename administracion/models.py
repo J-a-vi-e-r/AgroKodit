@@ -47,6 +47,16 @@ class Cuartel(models.Model):
     def __str__(self):
         return f"{self.nombre} (De: {self.huerto.nombre})"
 
+class DatosCuenta(models.Model):
+    """Contactos opcionales y acuse informativo; no cambia la identidad laboral."""
+    usuario = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE,
+        db_constraint=False, related_name='datos_cuenta')
+    telefono = models.CharField(max_length=32, blank=True, default='')
+    telefono_emergencia = models.CharField(max_length=32, blank=True, default='')
+    version_aviso_presentado = models.CharField(max_length=32, blank=True, default='', editable=False)
+    aviso_presentado_en = models.DateTimeField(null=True, blank=True, editable=False)
+
+
 class Trabajador(models.Model):
     rut = models.CharField(max_length=12, primary_key=True)
     # Identidad permanente; no depende de la asignación ni identifica una entrega.

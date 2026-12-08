@@ -343,9 +343,16 @@
         }
         avisar(error.message, 'error', simple);
     }
+    function comprobarPantalla() {
+        if (document.documentElement.classList.contains('sesion-verificando')) {
+            throw new Error('Comprueba tu sesión antes de continuar. Tus pendientes se conservan.');
+        }
+    }
     async function comprobarSesion() {
+        comprobarPantalla();
         diagnostico('Comprobando sesión de Planillera/o, propietario y CSRF actualizado.');
         const resultado = await peticion(ui.dataset.estado);
+        comprobarPantalla();
         if (!resultado.respuesta.ok || !resultado.datos.propietario || !resultado.datos.csrf) {
             csrf = null;
             if ([401, 403].includes(resultado.respuesta.status)) await volverAlLogin();
@@ -367,6 +374,7 @@
         try { await comprobarSesion(); } catch (fallo) { diagnostico(fallo.message); }
     }
     async function enviar(entrega) {
+        comprobarPantalla();
         const {respuesta, datos} = await peticion(ui.dataset.sincronizar, {
             method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
             body: JSON.stringify({firma: entrega.firma, uuid: entrega.uuid, qr: entrega.qr, cantidad: cantidadEntrega(entrega), fecha: entrega.fecha}),
@@ -917,8 +925,9 @@
         });
         document.addEventListener('agrokodit-sesion-caducada', evento => {
             evento.preventDefault();
-            volverAlLogin(true).catch(() => window.AgroSesion?.errorConservacion());
+            volverAlLogin(true, evento.detail?.destino).catch(() => window.AgroSesion?.errorConservacion());
         });
+        document.addEventListener('agrokodit-sesion-confirmada', () => { if (navigator.onLine && !document.hidden) automatico(); });
         document.addEventListener('agrokodit-sesion-offline', evento => {
             const destino = new URL(ui.dataset.pantalla, location.origin).href;
             if (evento.detail?.destino !== destino) return;

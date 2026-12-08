@@ -1,19 +1,12 @@
-/* A2 claro/A oscuro: solo el Historial, sin cambiar el tema global. */
+/* Tokens comunes A2/A; solo geometría y estados propios en esta pantalla. */
 #historialTemporero {
-    --hist-fondo: #e4ecdf; --hist-panel: #fffef8; --hist-texto: #223126;
-    --hist-secundario: #3f5546; --hist-borde: #afc1a8; --hist-acento: #145735;
-    --hist-seleccion: #d5e4cf; --hist-contraste: #fffef8; --hist-foco: #72511f;
-    --hist-confirmada: #39754d; --hist-provisional: #729365;
-    --app-texto: var(--hist-texto); --app-secundario: var(--hist-secundario); --app-acento: var(--hist-acento);
-    --app-fondo: var(--hist-fondo); --app-borde: var(--hist-borde);
+ --hist-fondo:var(--app-fondo); --hist-panel:var(--app-superficie); --hist-texto:var(--app-texto);
+ --hist-secundario:var(--app-secundario); --hist-borde:var(--app-borde); --hist-acento:var(--app-acento);
+ --hist-seleccion:var(--app-suave); --hist-contraste:var(--app-contraste); --hist-foco:var(--app-foco);
+ --hist-confirmada:#39754d; --hist-provisional:#729365;
     padding: 24px; border-radius: 22px; background: var(--hist-fondo); color: var(--hist-texto);
 }
-[data-bs-theme="dark"] #historialTemporero {
-    --hist-fondo: #11231b; --hist-panel: #1c3025; --hist-texto: #eff5eb;
-    --hist-secundario: #b8c9b5; --hist-borde: #425943; --hist-acento: #b7d2aa;
-    --hist-seleccion: #314d36; --hist-contraste: #173121; --hist-foco: #e7bd76;
-    --hist-confirmada: #9abb86; --hist-provisional: #769361;
-}
+[data-bs-theme="dark"] #historialTemporero { --hist-confirmada:#9abb86; --hist-provisional:#769361; }
 #historialTemporero .historial-distribucion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 #historialTemporero #contenedorCalendarioHistorial { position: static; min-width: 0; }
 #historialTemporero #contenedorGraficoHistorial { min-width: 0; }

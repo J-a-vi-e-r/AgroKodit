@@ -2203,6 +2203,8 @@ def main():
     modos = parser.add_mutually_exclusive_group()
     modos.add_argument('--ejecutar', action='store_true', help='Autoriza el flujo de escrituras exclusivamente en la base ficticia.')
     modos.add_argument('--verificar-conexion', action='store_true', help='Solo autenticar y consultar permisos; nunca ejecutar el ensayo.')
+    modos.add_argument('--revisar-offline', action='store_true', help='Solo lectura: requisitos de la ficha offline en agrokodit_ensayo; no iniciar servidor ni crear datos.')
+    modos.add_argument('--preparar-web-offline', action='store_true', help='Preparación conjunta explícita: 0020, estructuras web y ficticios dedicados en agrokodit_ensayo; contraseñas privadas, sin iniciar el ensayo.')
     modos.add_argument('--solo-servicio', action='store_true', help='Solo etapa 10 sobre datos ficticios existentes; sin migrar ni preparar esquema.')
     modos.add_argument('--solo-0013', action='store_true', dest='solo_hora', help='Solo operaciones 0013 en el esquema existente; conservar datos e índices.')
     modos.add_argument('--solo-0014-0015', action='store_true', dest='solo_qr_cuadrillas', help='Desde el esquema 0013: solo 0014/0015 y datos ficticios nuevos; sin reconstruir ni limpiar.')
@@ -2218,6 +2220,10 @@ def main():
     parser.add_argument('--referencia-autorregistro', metavar='ARCHIVO.json', help='Referencia local sin secretos; obligatoria para escribir ficticios, nunca se crea en revisión.')
     modos.add_argument('--crear-indice-jornada', action='store_true', help='Crear solo el índice no único jornada_cuadrilla_id en agrokodit_ensayo; sin ejecutar 0017 ni modificar documentos.')
     opciones = parser.parse_args()
+    if opciones.revisar_offline or opciones.preparar_web_offline:
+        exigir(opciones.referencia_autorregistro is None, '--referencia-autorregistro no corresponde a la revisión offline.')
+        from herramientas.locales.revisar_ensayo_offline import main as revisar_offline
+        return revisar_offline(preparar=True) if opciones.preparar_web_offline else revisar_offline()
     if opciones.revisar_autorregistro or opciones.solo_autorregistro:
         return modo_autorregistro(solo_lectura=opciones.revisar_autorregistro,
                                   referencia=opciones.referencia_autorregistro)

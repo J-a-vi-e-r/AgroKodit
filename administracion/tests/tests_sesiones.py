@@ -105,7 +105,7 @@ class SesionesTests(TestCase):
         self.client.cookies['sessionid'] = 'sesion-de-otro-proyecto'
         self.client.cookies['csrftoken'] = 'csrf-de-otro-proyecto'
         self.assertEqual(self.client.get(reverse('sesion_estado')).json()['cuenta'], str(self.cuentas['Temporero/a'].pk))
-        self.assertContains(self.client.get(reverse('inicio')), 'sesion.js?v=sesion-4')
+        self.assertContains(self.client.get(reverse('inicio')), 'sesion.js?v=sesion-5')
 
     def test_cambio_de_cuenta_se_refleja_en_estado_sin_usar_id_enviado(self):
         self.entrar()

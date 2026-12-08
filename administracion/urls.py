@@ -9,9 +9,12 @@ from . import invitaciones_views
 from . import autorregistro_views
 from . import asignaciones_views
 from . import sesion_views
+from . import perfil_views
 from .permisos import lectura_por_peticion
 
 urlpatterns = [
+    path('mi-perfil/', perfil_views.mi_perfil, name='mi_perfil'),
+    path('mi-perfil/aviso/', perfil_views.aviso, name='cerrar_aviso_datos'),
     path('sesion/estado/', lectura_por_peticion(sesion_views.estado), name='sesion_estado'),
     path('registrarse/', autorregistro_views.registro, name='registro_invitacion'),
     path('registrarse/comprobar-invitacion/', autorregistro_views.comprobar_invitacion, name='comprobar_invitacion'),

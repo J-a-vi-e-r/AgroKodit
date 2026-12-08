@@ -73,6 +73,7 @@ resultados_*.json
 /docs/superpowers/
 /docs/REVISION_*.md
 /docs/DIAGNOSTICO_*.md
+/docs/EVIDENCIA_*.md
 /docs/COMPARACION_CONEXIONES.md
 /docs/CANDIDATA_TARIFAS_AUTOMATICAS.md
 /docs/PROCEDIMIENTO_PRODUCCION.md

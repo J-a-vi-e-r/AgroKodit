@@ -91,3 +91,7 @@ body.temporero-ui > nav.navbar, body.planillera-ui > nav.navbar, body.jefe-ui > 
     .planillera-page .registro-distribucion { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     .planillera-page .registro-confirmacion { padding-left: 1.5rem; border-left: 1px solid var(--app-borde); }
 }
+
+.ubicacion-datos { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:.8rem 1.25rem; }
+.ubicacion-datos dt { font-size:.8rem; color:var(--app-secundario); font-weight:500; }
+.ubicacion-datos dd { margin:0; overflow-wrap:anywhere; }

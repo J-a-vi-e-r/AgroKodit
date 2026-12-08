@@ -1,5 +1,5 @@
-// AgroKODIT PWA v31: sondeos coordinados y arranque sin red; IndexedDB intacto.
-const CACHE_PUBLICA = 'agrokodit-publica-v31';
+// AgroKODIT PWA v36: invalidación de sesión entre pestañas y conservación al cambiar de cuenta.
+const CACHE_PUBLICA = 'agrokodit-publica-v36';
 const BASE = new URL(self.registration.scope);
 const publica = new URL('pwa/entregas/', BASE).href;
 const publicaQR = new URL('pwa/mi-qr/', BASE).href;
@@ -9,7 +9,7 @@ const recursos = [
     'js/envios_creacion.js', 'js/cuadrillas.js', 'js/jornada_offline.js', 'js/reportes_jornada.js', 'js/sesion.js',
     'js/interfaz_movil.js', 'js/mi_qr.js', 'vendor/jsQR.js', 'pwa/registro.js',
 ].map(ruta => new URL('static/administracion/' + ruta +
-    (['js/envios_creacion.js','js/cuadrillas.js'].includes(ruta) ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-4' : ['js/mi_qr.js', 'js/jornada_offline.js'].includes(ruta) ? '?v=sesion-1' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ['js/planillera.js', 'js/reportes_jornada.js', 'css/planillera.css'].includes(ruta) ? '?v=reportes-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-2' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ruta === 'js/lector_qr.js' ? '?v=camara-1' : ruta === 'css/tema.css' ? '?v=barra-2' : ruta === 'js/navegacion.js' ? '?v=secciones-3' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
+    (['js/envios_creacion.js','js/cuadrillas.js'].includes(ruta) ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-5' : ruta === 'js/jornada_offline.js' ? '?v=sesion-2' : ruta === 'js/mi_qr.js' ? '?v=sesion-1' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ruta === 'css/planillera.css' ? '?v=controles-neutros-2' : ['js/planillera.js', 'js/reportes_jornada.js'].includes(ruta) ? '?v=reportes-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-3' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ruta === 'js/lector_qr.js' ? '?v=camara-1' : ['css/tema.css','css/estilos.css','css/movil.css'].includes(ruta) ? '?v=tema-neutro-2' : ruta === 'js/navegacion.js' ? '?v=secciones-3' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
 recursos.push(publica,
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js',
@@ -82,7 +82,9 @@ self.addEventListener('activate', evento => { evento.waitUntil(self.clients.clai
 self.addEventListener('fetch', evento => {
     const url = new URL(evento.request.url);
     if (evento.request.method !== 'GET') return;
-    if (evento.request.mode === 'navigate' && url.origin === BASE.origin) {
+    if (permitidos.has(url.href)) {
+        evento.respondWith(caches.match(url.href, {cacheName: CACHE_PUBLICA}).then(copia => copia || fetch(evento.request)));
+    } else if (evento.request.mode === 'navigate' && url.origin === BASE.origin) {
         const arranque = [BASE.pathname, new URL('planillera/', BASE).pathname, new URL('mi-qr/', BASE).pathname].includes(url.pathname);
         evento.respondWith((async () => {
             try {
@@ -98,8 +100,6 @@ self.addEventListener('fetch', evento => {
                 return respaldoPublico(url);
             }
         })());
-    } else if (permitidos.has(url.href)) {
-        evento.respondWith(caches.match(url.href, {cacheName: CACHE_PUBLICA}).then(copia => copia || fetch(evento.request)));
     }
     // Ninguna respuesta de API, sesión, CSRF o página privada entra al caché.
 });

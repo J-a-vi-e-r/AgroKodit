@@ -1,0 +1,13 @@
+<aside class="container aviso-uso" aria-labelledby="tituloAvisoUso" id="avisoUsoDatos">
+    <div class="aviso-uso-contenido">
+        <h2 id="tituloAvisoUso">Uso de tus datos</h2>
+        <p class="aviso-uso-texto">AgroKODIT usa tu identificación y asignaciones para gestionar cosechas y ganancias. Los contactos que guardes quedan asociados a tu cuenta.</p>
+        <p class="aviso-uso-enlaces"><a href="{% url 'mi_perfil' %}#uso-datos">Consultar en Mi perfil</a><span>No es consentimiento.</span></p>
+        {% if entorno_demostracion_local %}<p class="aviso-uso-demo">Demostración: usa solo datos ficticios, nunca datos personales reales.</p>{% endif %}
+        <form method="post" action="{% url 'cerrar_aviso_datos' %}" id="formAvisoUso">{% csrf_token %}
+            <input type="hidden" name="version" value="{{ version }}">
+            <button class="btn btn-outline-success btn-sm" type="submit">Entendido</button>
+        </form>
+        <p class="small text-danger w-100 mb-0" role="status" id="errorAvisoUso" hidden></p>
+    </div>
+</aside>

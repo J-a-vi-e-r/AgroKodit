@@ -34,7 +34,7 @@
     {% endfor %}
     <p class="small">En esta demostración utilizaremos los datos ficticios introducidos para simular el registro y la actividad laboral.
     El código solo permite crear tu cuenta de temporero/a; Recursos Humanos asignará después tu lugar de trabajo.
-    <a href="{% url 'politica_privacidad' %}" target="_blank" rel="noopener noreferrer" class="text-success">Leer política de privacidad completa</a>.</p>
+    <a href="{% url 'politica_privacidad' %}?volver={% url 'registro_invitacion' %}" target="_blank" rel="noopener noreferrer" class="text-success">Leer política de privacidad completa</a>.</p>
     <div class="form-check mb-3">{{ formulario.privacidad }}<label for="{{ formulario.privacidad.id_for_label }}" class="form-check-label small">{{ formulario.privacidad.label }}</label></div>
     {% for error in formulario.privacidad.errors %}<p class="text-danger small" role="alert">{{ error }}</p>{% endfor %}
     <button class="btn btn-success btn-lg w-100" type="submit">Crear mi cuenta</button>

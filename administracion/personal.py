@@ -51,15 +51,20 @@ def pendiente_de_asignacion(trabajador, *, administradores=None):
             and not trabajador.usuario.is_staff and not trabajador.usuario.is_superuser)
 
 
-def personal_visible(usuario):
+def personal_visible(usuario, *, rut=None):
     exigir_gestor_lectura(usuario)
     consulta = Trabajador.objects.all()
+    if rut is not None:
+        consulta = consulta.filter(pk=rut)
     if not es_administrador(usuario):
         # Materializar claves evita JOIN y booleanos aislados incompatibles con Djongo.
-        cuentas = list(User.objects.filter(is_staff__in=[False], is_superuser__in=[False])
-                       .exclude(pk__in=ids_administradores())
-                       .values_list('pk', flat=True))
-        perfiles = [p.pk for p in consulta if cargo_canonico(p.cargo) in dict(CARGOS_OPERATIVOS)]
+        cuentas = User.objects.filter(is_staff__in=[False], is_superuser__in=[False]).exclude(pk__in=ids_administradores())
+        candidatos = consulta
+        if rut is not None:
+            candidatos = list(consulta)
+            cuentas = cuentas.filter(pk__in=[p.usuario_id for p in candidatos])
+        cuentas = list(cuentas.values_list('pk', flat=True))
+        perfiles = [p.pk for p in candidatos if cargo_canonico(p.cargo) in dict(CARGOS_OPERATIVOS)]
         consulta = consulta.filter(pk__in=perfiles, usuario_id__in=cuentas)
     return consulta.order_by('rut')
 

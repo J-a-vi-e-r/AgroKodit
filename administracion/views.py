@@ -577,7 +577,7 @@ def trabajadores(request):
 @vista_medida
 def detalle_personal(request, rut):
     marcar_fase('permisos')
-    consulta = personal_visible(request.user)
+    consulta = personal_visible(request.user, rut=rut)
     marcar_fase('datos')
     trabajador = get_object_or_404(consulta.prefetch_related(
         'usuario', 'cuartel_asignado__huerto__predio'), pk=rut)

@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -115,7 +116,22 @@ def comprobar_invitacion(request):
 @never_cache
 @require_http_methods(['GET'])
 def privacidad(request):
+    # Solo pantallas de consulta conocidas; nunca una URL externa ni una operación.
+    destinos = {reverse('login'), reverse('registro_invitacion')}
+    regreso = reverse('login')
+    if request.user.is_authenticated:
+        regreso = reverse('mi_perfil')
+        destinos.add(regreso)
+    solicitado = request.GET.get('volver')
+    if solicitado in destinos:
+        regreso = solicitado
     return _respuesta(request, {
+        'url_regreso': regreso,
+        'texto_regreso': {
+            reverse('login'): 'Volver al inicio de sesión',
+            reverse('registro_invitacion'): 'Volver al registro',
+            reverse('mi_perfil'): 'Volver a Mi perfil',
+        }[regreso],
         'responsable': getattr(settings, 'PRIVACIDAD_RESPONSABLE', ''),
         'contacto': getattr(settings, 'PRIVACIDAD_CONTACTO', ''),
         'politica_revisada': autorregistro.privacidad_configurada(),

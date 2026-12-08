@@ -1,0 +1,55 @@
+/* Solo presentación: conservar la distribución de escritorio desde 992 px. */
+#contenidoAplicacion { min-width: 0; }
+:focus-visible { outline: 3px solid #198754; outline-offset: 3px; }
+
+@media (max-width: 991.98px) {
+    .navegacion-movil { position: sticky; top: 0; z-index: 1030; padding: .65rem .25rem; }
+    .navegacion-movil .navbar-brand { margin: 0; font-size: 1.2rem; }
+    .navegacion-movil .navbar-toggler { min-width: 48px; min-height: 44px; }
+    #menuMovil { max-height: calc(100dvh - 76px); overflow-y: auto; }
+    #menuMovil .nav-link { padding: .8rem; border-radius: .6rem; color: #fffef8; white-space: normal; }
+    #menuMovil .nav-link:is(:hover,[aria-current="page"]) { background: var(--app-suave); color: var(--app-texto); }
+    #menuMovil .nav-link:focus-visible { outline-color: #fffef8; outline-offset:-3px; }
+    #menuMovil .nav-link:is(:hover,[aria-current="page"]):focus-visible { outline-color:var(--app-texto); }
+    #menuMovil .text-white-50 { color:#fffef8 !important; }
+    #menuMovil .btn-outline-danger { --bs-btn-color:#fffef8; --bs-btn-border-color:#fffef8; }
+    #contenidoAplicacion.contenido-principal { margin-left: 0; padding: .75rem 0; animation: none; }
+    #contenidoAplicacion > .container { width: 100%; max-width: 100%; padding-left: 1rem; padding-right: 1rem; }
+    #contenidoAplicacion > .container.mt-5 { margin-top: 1.25rem !important; }
+    #contenidoAplicacion .row > *, #contenidoAplicacion .card, #contenidoAplicacion .card-body { min-width: 0; }
+    #contenidoAplicacion .card { border-radius: 1rem; }
+    #contenidoAplicacion .card-body { padding: 1.1rem !important; overflow-wrap: anywhere; }
+    #contenidoAplicacion h2 { font-size: clamp(1.4rem, 5vw, 1.9rem); }
+    #contenidoAplicacion .display-4 { font-size: clamp(1.75rem, 8vw, 2.6rem); }
+    #contenidoAplicacion h1, #contenidoAplicacion h2, #contenidoAplicacion h3, #contenidoAplicacion p { overflow-wrap: anywhere; }
+    #contenidoAplicacion > .container > .d-flex { flex-wrap: wrap; gap: .75rem; align-items: center !important; }
+    .form-control, .form-select { min-height: 48px; font-size: 1rem; max-width: 100%; min-width: 0; }
+    textarea.form-control { min-height: 100px; }
+    .form-control[type="file"] { width: 100%; }
+    .form-check { padding-top: .45rem; padding-bottom: .45rem; }
+    .form-check-input { width: 1.35rem; height: 1.35rem; }
+    .form-check-label { padding-left: .25rem; overflow-wrap: anywhere; }
+    .btn { min-height: 44px; white-space: normal; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-close { min-width: 44px; min-height: 44px; }
+    .card .d-flex.gap-2 { flex-wrap: wrap; }
+    .modal-dialog { margin: .5rem; max-width: calc(100% - 1rem); }
+    .modal-content { overflow-wrap: anywhere; }
+    .modal-body { padding: 1rem; }
+    .modal-footer { flex-wrap: wrap; gap: .5rem; }
+    .modal-footer .btn { flex: 1 1 120px; margin: 0; }
+    .table-responsive { max-width: 100%; -webkit-overflow-scrolling: touch; }
+    .nav-tabs { display: flex; flex-wrap: nowrap; }
+    .nav-tabs > .nav-item { flex: 1 1 0; min-width: 0; }
+    .nav-tabs .nav-link { width: 100%; min-height: 48px; padding: .7rem .4rem; }
+    .planillera-page { padding-top: 1rem !important; }
+    #lectorQR { border: 1px solid #b8dac7; background: #edf7f0 !important; }
+    #iniciarQR { width: 100%; min-height: 56px; background: #198754; color: white; font-weight: 700; font-size: 1.1rem; }
+    #detenerQR { width: 100%; margin-top: .5rem; }
+    #videoQR { max-height: 42dvh; object-fit: contain; border-radius: .6rem; background: #212529; }
+    #resumenHuerto, #id_cantidad { scroll-margin-top: 90px; }
+    #botonRegistrarCosecha { min-height: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar-animada, .nav-texto, .contenido-principal { transition: none; animation: none; }
+}

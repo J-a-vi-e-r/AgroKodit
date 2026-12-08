@@ -6,8 +6,10 @@ const vm = require('node:vm');
 const fuente = fs.readFileSync(path.join(__dirname, '../administracion/static/administracion/js/sesion.js'), 'utf8');
 const vaciar = () => new Promise(resolve => setImmediate(resolve));
 
-function entorno({planillera = false, publica = false} = {}) {
+function entorno({planillera = false, publica = false, sinAlmacenamiento = false} = {}) {
     const eventos = {}, navegaciones = [], llamadas = [], tareas = new Map();
+    const almacenamiento = new Map(), sesionLocal = new Map(), mensajes = [];
+    let canal;
     let tiempo = 10000, siguiente = 0;
     const clases = new Set();
     class Nodo {
@@ -35,12 +37,26 @@ function entorno({planillera = false, publica = false} = {}) {
     const navigator = {onLine: true};
     const ventana = {performance: {getEntriesByType: () => [{type: 'navigate'}]},
         addEventListener: (nombre, funcion) => { eventos[nombre] = funcion; }};
+    ventana.top = ventana;
     class Evento {
         constructor(type, opciones = {}) { Object.assign(this, {type}, opciones); }
         preventDefault() { this.defaultPrevented = true; }
     }
     vm.runInNewContext(fuente, {
         document: doc, window: ventana, navigator, URL, CustomEvent: Evento, AbortController, TypeError,
+        localStorage: {
+            getItem: k => { if (sinAlmacenamiento) throw new Error('Almacenamiento bloqueado'); return almacenamiento.get(k) || null; },
+            setItem: (k, v) => { if (sinAlmacenamiento) throw new Error('Almacenamiento bloqueado'); almacenamiento.set(k, v); },
+        },
+        sessionStorage: {
+            getItem: k => sesionLocal.get(k) || null,
+            setItem: (k, v) => sesionLocal.set(k, v),
+            removeItem: k => sesionLocal.delete(k),
+        },
+        BroadcastChannel: class {
+            constructor() { canal = this; }
+            postMessage(valor) { mensajes.push(valor); }
+        },
         Date: {now: () => tiempo},
         location: {origin: 'https://ensayo.invalid', pathname: '/trabajadores/', search: '?estado=inactivos', replace: destino => navegaciones.push(destino)},
         fetch: (url, opciones) => new Promise((resolve, reject) => {
@@ -60,6 +76,7 @@ function entorno({planillera = false, publica = false} = {}) {
         json: async () => body || ({autenticado: true, cuenta, destino}),
     });
     return {doc, ventana, navigator, clases, cuerpo, navegaciones, llamadas, avanzar, disparar, resolver,
+        almacenamiento, sesionLocal, mensajes, senal: valor => canal.onmessage({data: valor}),
         aviso: () => cuerpo.hijos.find(n => n.className === 'sesion-aviso')};
 }
 
@@ -166,6 +183,93 @@ function entorno({planillera = false, publica = false} = {}) {
         const e = entorno({planillera: true, publica: true}); e.navigator.onLine = false;
         e.disparar('DOMContentLoaded'); assert.equal(e.llamadas.length, 0);
         assert.equal(e.clases.size, 0); assert.equal(e.navegaciones.length, 0); casos++;
+    }
+    {
+        const e = await iniciado();
+        e.disparar('storage', {key: 'clave-ajena', newValue: 'ignorada'});
+        assert.equal(e.llamadas.length, 1);
+        e.disparar('storage', {key: 'agrokodit-sesion-revision-v1', newValue: 'cambio-1'});
+        assert.ok(e.clases.has('sesion-verificando'), 'Otra pestaña invalida y oculta antes de responder');
+        assert.equal(e.llamadas.length, 2, 'Se fuerza aunque no hayan pasado 30 segundos');
+        e.senal('cambio-1');
+        assert.equal(e.llamadas.length, 2, 'Storage y canal no duplican la misma señal');
+        e.resolver(1, {cuenta: 'otra', destino: '/planillera/'}); await vaciar();
+        assert.equal(e.navegaciones[0], 'https://ensayo.invalid/planillera/');
+        assert.ok(e.clases.has('sesion-verificando')); casos++;
+    }
+    {
+        const e = await iniciado(); e.avanzar(31000); e.disparar('visibilitychange');
+        e.senal('cambio-durante-consulta');
+        assert.ok(e.llamadas[1].opciones.signal.aborted);
+        await vaciar();
+        assert.equal(e.llamadas.length, 3);
+        assert.ok(e.clases.has('sesion-verificando'));
+        e.resolver(1); await vaciar();
+        assert.ok(e.clases.has('sesion-verificando'), 'La respuesta anterior no descubre la página');
+        e.resolver(2, {status: 401}); await vaciar();
+        assert.equal(e.navegaciones.length, 1); casos++;
+    }
+    {
+        const e = await iniciado(); e.doc.hidden = true;
+        e.senal('cambio-oculta');
+        assert.ok(e.clases.has('sesion-verificando')); assert.equal(e.llamadas.length, 1);
+        e.doc.hidden = false; e.disparar('visibilitychange');
+        assert.equal(e.llamadas.length, 2);
+        e.llamadas[1].reject(new TypeError('Red ficticia')); await vaciar();
+        assert.ok(e.clases.has('sesion-verificando')); assert.equal(e.navegaciones.length, 0);
+        e.aviso().querySelector('button').eventos.click();
+        e.resolver(2); await vaciar(); assert.equal(e.clases.size, 0); casos++;
+    }
+    {
+        const e = await iniciado();
+        e.almacenamiento.set('agrokodit-sesion-revision-v1', 'cambio-mientras-suspendida');
+        e.disparar('visibilitychange');
+        assert.ok(e.clases.has('sesion-verificando')); assert.equal(e.llamadas.length, 2);
+        e.resolver(1); await vaciar(); assert.equal(e.clases.size, 0);
+        assert.equal(e.mensajes.length, 0, 'Una navegación privada ordinaria no avisa ni invalida otras pestañas');
+        assert.deepEqual([...e.almacenamiento.keys()], ['agrokodit-sesion-revision-v1']); casos++;
+    }
+    {
+        const e = await iniciado({planillera: true}); let conservaciones = 0;
+        e.doc.addEventListener('agrokodit-sesion-caducada', evento => {
+            assert.equal(evento.detail.destino, 'https://ensayo.invalid/planillera/');
+            conservaciones++; evento.preventDefault();
+        });
+        e.senal('cuenta-planillera-distinta');
+        e.resolver(1, {cuenta: 'otra', destino: '/planillera/'}); await vaciar();
+        assert.equal(conservaciones, 1); assert.equal(e.navegaciones.length, 0);
+        assert.ok(e.clases.has('sesion-verificando')); casos++;
+    }
+    {
+        const e = entorno({planillera: true, publica: true}); e.navigator.onLine = false;
+        e.disparar('DOMContentLoaded');
+        e.senal('cambio-de-sesion-con-pendientes');
+        assert.ok(e.clases.has('sesion-verificando'), 'La señal no permite seguir capturando bajo una identidad sin comprobar');
+        assert.equal(e.llamadas.length, 0); assert.equal(e.navegaciones.length, 0);
+        e.navigator.onLine = true; e.disparar('online');
+        e.llamadas[0].reject(new TypeError('Red ficticia')); await vaciar();
+        assert.ok(e.clases.has('sesion-verificando'), 'Un fallo de red no descubre la carcasa anterior');
+        assert.equal(e.navegaciones.length, 0);
+        e.aviso().querySelector('button').eventos.click();
+        e.resolver(1, {status: 401}); await vaciar();
+        assert.equal(new URL(e.navegaciones[0]).pathname, '/accounts/login/'); casos++;
+    }
+    {
+        const e = await iniciado({sinAlmacenamiento: true});
+        e.senal('cambio-sin-localstorage');
+        assert.ok(e.clases.has('sesion-verificando')); assert.equal(e.llamadas.length, 2);
+        e.resolver(1, {status: 401}); await vaciar();
+        assert.equal(e.navegaciones.length, 1);
+        assert.equal(e.almacenamiento.size, 0); casos++;
+    }
+    {
+        const e = entorno();
+        e.disparar('submit', {target: {id: 'formLogin'}, defaultPrevented: false});
+        assert.equal(e.sesionLocal.get('agrokodit-sesion-login-v1'), '1');
+        e.disparar('DOMContentLoaded');
+        assert.equal(e.mensajes.length, 1); assert.equal(typeof e.mensajes[0], 'string');
+        assert.equal(e.sesionLocal.size, 0, 'La marca de presentación se consume sin guardar cuenta o permisos');
+        assert.deepEqual([...e.almacenamiento.keys()], ['agrokodit-sesion-revision-v1']); casos++;
     }
     console.log('Sesión: ' + casos + ' casos correctos; eventos, restauración, cuenta, errores y offline.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -3,7 +3,7 @@
     'use strict';
     const script = document.currentScript;
     const urls = {...script.dataset};
-    if (window.AgroSesion?.version === 'sesion-4') return;
+    if (window.AgroSesion?.version === 'sesion-5') return;
     let pendiente = null, consultaActual = null, aviso, ultimaCuenta, navegando = false, relojAviso;
     let ultimaValidacion = -Infinity, siguienteIntento = 0, fallos = 0, ultimoError = '';
     const VIGENCIA_LECTURA = 30000, registros = [];
@@ -13,13 +13,43 @@
         document.getElementById('miQR') ? urls.qr : null;
     const bloqueada = () => document.documentElement.classList.contains('sesion-verificando');
     const tipoNavegacion = () => window.performance?.getEntriesByType?.('navigation')[0]?.type || 'navigate';
+    // Solo una señal de invalidación, nunca identidad ni autorización.
+    const CLAVE_REVISION = 'agrokodit-sesion-revision-v1';
+    const LOGIN_PENDIENTE = 'agrokodit-sesion-login-v1';
+    const leerRevision = () => { try { return localStorage.getItem(CLAVE_REVISION); } catch (error) { return null; } };
+    let revision = leerRevision(), revisionPendiente = false, canal;
+    try { if (typeof BroadcastChannel !== 'undefined') canal = new BroadcastChannel(CLAVE_REVISION); } catch (error) {}
+    function recibirRevision(nueva) {
+        if (typeof nueva !== 'string' || nueva === revision) return;
+        revision = nueva; revisionPendiente = true; ultimaValidacion = -Infinity; siguienteIntento = 0;
+        if (privada() || publica()) ocultar();
+        // No aceptar una respuesta iniciada antes de cambiar la sesión.
+        suspender();
+        comprobar({forzar: true, motivo: 'otra_pestana'});
+    }
+    function revisarRevision() {
+        const nueva = leerRevision();
+        if (nueva && nueva !== revision) recibirRevision(nueva);
+    }
+    if (canal) canal.onmessage = evento => recibirRevision(evento.data);
+    window.addEventListener('storage', evento => { if (evento.key === CLAVE_REVISION) recibirRevision(evento.newValue); });
+    document.addEventListener('submit', evento => {
+        if (evento.target.id === 'formLogin' && !evento.defaultPrevented) {
+            try { sessionStorage.setItem(LOGIN_PENDIENTE, '1'); } catch (error) {}
+        }
+    });
     function registrar(motivo, resultado, inicio, http = null, servidor = null) {
         registros.push({motivo, resultado, http, ms: Math.max(0, Date.now() - inicio), servidor_ms: servidor});
         if (registros.length > 20) registros.shift();
     }
     function ocultar() { document.documentElement.classList.add('sesion-verificando'); }
     function retirarAviso() { clearTimeout(relojAviso); aviso?.remove(); aviso = null; }
-    function mostrar() { document.documentElement.classList.remove('sesion-verificando'); retirarAviso(); }
+    function mostrar() {
+        const revisada = bloqueada();
+        revisionPendiente = false;
+        document.documentElement.classList.remove('sesion-verificando'); retirarAviso();
+        if (revisada) document.dispatchEvent(new CustomEvent('agrokodit-sesion-confirmada'));
+    }
     function informar(texto, fallo = false) {
         if (!aviso) {
             aviso = document.createElement('div'); aviso.className = 'sesion-aviso';
@@ -63,9 +93,9 @@
         const destino = new URL(ruta, location.origin).href;
         if (document.dispatchEvent(new CustomEvent('agrokodit-sesion-offline', {cancelable: true, detail: {destino}}))) location.replace(destino);
     }
-    window.AgroSesion = {version: 'sesion-4', iniciarSesion: login,
+    window.AgroSesion = {version: 'sesion-5', iniciarSesion: login,
         // Solo códigos y tiempos de esta página: sin cuenta, URL, tokens ni contenido.
-        diagnostico: () => ({version: 'sesion-4', navegacion: tipoNavegacion(),
+        diagnostico: () => ({version: 'sesion-5', navegacion: tipoNavegacion(),
             online: navigator.onLine, oculta: document.hidden, enCurso: Boolean(pendiente),
             eventos: registros.map(r => ({...r}))}), errorConservacion: () => {
         navegando = false;
@@ -87,6 +117,7 @@
             return pendiente;
         }
         if (!navigator.onLine) {
+            if (revisionPendiente) { informar('Conéctate para comprobar tu sesión. Tus pendientes se conservan.', true); return; }
             if (!privada()) return;
             ocultar();
             const ruta = offline();
@@ -136,7 +167,11 @@
                 const cuenta = document.body.dataset.enviosCuenta;
                 if (!privada() || cuenta !== dato.cuenta || (ultimaCuenta && ultimaCuenta !== dato.cuenta)) {
                     registrar(motivo, 'CAMBIO_DE_PANTALLA_O_CUENTA', inicio, http, servidor);
-                    navegando = true; ocultar(); retirarAviso(); location.replace(destino.href); return;
+                    navegando = true; ocultar(); retirarAviso();
+                    // La misma conservación que al caducar, también al cambiar de cuenta.
+                    const evento = new CustomEvent('agrokodit-sesion-caducada', {cancelable: true, detail: {destino: destino.href}});
+                    if (document.dispatchEvent(evento)) location.replace(destino.href);
+                    return;
                 }
                 ultimaValidacion = Date.now(); fallos = 0; siguienteIntento = 0; ultimoError = '';
                 registrar(motivo, 'CORRECTO', inicio, http, servidor);
@@ -159,7 +194,8 @@
                         'No pudimos comprobar tu sesión. Revisa la conexión y reintenta.';
                         informar(ultimoError, true);
                     }
-                } else if (publica()) mostrar();
+                } else if (publica() && revisionPendiente) informar('No pudimos comprobar tu sesión. Reintenta con conexión; tus pendientes se conservan.', true);
+                else if (publica()) mostrar();
                 else mostrar();
             } finally {
                 if (consulta.cancelada) registrar(motivo, 'SUSPENDIDA_AL_OCULTAR', inicio, http, servidor);
@@ -175,20 +211,34 @@
         if (ultimoError) informar(ultimoError, true);
     }
     document.addEventListener('DOMContentLoaded', () => {
+        // Notificar el login/logout confirmado por la página de destino,
+        // sin repetir la señal por cada navegación privada ordinaria.
+        let desdeLogin = false;
+        try {
+            desdeLogin = sessionStorage.getItem(LOGIN_PENDIENTE) === '1';
+            sessionStorage.removeItem(LOGIN_PENDIENTE);
+        } catch (error) { desdeLogin = privada(); }
+        // No emitir desde iframes, restauraciones ni carcasas sin conexión.
+        if (window.top === window && navigator.onLine && tipoNavegacion() !== 'back_forward'
+                && ((privada() && desdeLogin) || document.getElementById('formLogin'))) {
+            revision = Date.now() + ':' + Math.random();
+            try { localStorage.setItem(CLAVE_REVISION, revision); } catch (error) {}
+            canal?.postMessage(revision);
+        }
         if (privada()) {
             // Un arranque sin red nunca toma HTML privado como acreditación:
             // entrar en la carcasa autorizada, conservando borradores y UUID.
-            if (!navigator.onLine) comprobar({motivo: 'arranque_sin_red'});
+            if (!navigator.onLine || revisionPendiente) comprobar({forzar: revisionPendiente, motivo: 'arranque_sin_red'});
             else if (tipoNavegacion() === 'back_forward') comprobar({restaurada: true, motivo: 'historial'});
             else { ultimaValidacion = Date.now(); registrar('pagina_servida', 'VALIDADA_POR_DJANGO', Date.now()); }
         } else if (publica()) comprobar({motivo: 'arranque_pwa'});
     });
     window.addEventListener('pagehide', evento => { suspender(); if (evento.persisted && privada()) ocultar(); });
-    window.addEventListener('pageshow', evento => { if (evento.persisted) comprobar({restaurada: true, motivo: 'restauracion'}); });
+    window.addEventListener('pageshow', evento => { if (evento.persisted) { revisarRevision(); comprobar({restaurada: true, motivo: 'restauracion'}); } });
     window.addEventListener('online', () => comprobar({motivo: 'reconexion'}));
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) suspender();
-        else comprobar({restaurada: bloqueada(), motivo: 'regreso'});
+        else { revisarRevision(); comprobar({restaurada: bloqueada(), motivo: 'regreso'}); }
     });
     setInterval(() => { if (!document.hidden && privada()) comprobar({motivo: 'periodica'}); }, 30000);
 })();

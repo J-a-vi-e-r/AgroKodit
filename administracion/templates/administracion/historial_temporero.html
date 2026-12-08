@@ -2,9 +2,9 @@
 {% load static presentacion tz %}
 {% block titulo %}Mi actividad - AgroKODIT{% endblock %}
 {% block clase_body %}temporero-ui{% endblock %}
-{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-2">
-<link rel="stylesheet" href="{% static 'administracion/css/historial_temporero.css' %}?v=ganancias-1">
-<script src="{% static 'administracion/js/historial_temporero.js' %}?v=ganancias-1" defer></script>{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">
+<link rel="stylesheet" href="{% static 'administracion/css/historial_temporero.css' %}?v=ganancias-2">
+<script src="{% static 'administracion/js/historial_temporero.js' %}?v=ganancias-2" defer></script>{% endblock %}
 {% block contenido %}
 <div class="container my-4 temporero-resumen temporero-page" id="historialTemporero" data-url="{% url 'historial_temporero' %}" data-hoy="{{ hoy_historial|date:'Y-m-d' }}" data-cargando="no">
     <header class="mb-3">
