@@ -19,7 +19,7 @@ from .control_entregas import intervalo_minimo
 from .forms import RegistroCosechaForm, trabajadores_cosecha, cuarteles_autorizados
 from .models import RegistroCosecha
 from .permisos import es_planillera
-from .services import registrar_cosecha
+from .services import registrar_cosecha, identificador_offline
 from .servicios_cuadrillas import miembro_actual, obtener_jornada, cuadrillas_asignadas
 from .qr_views import clave_rut_busqueda
 
@@ -47,7 +47,7 @@ def asignacion(trabajador, usuario, fecha=None):
     colectiva = modalidad == 'COLECTIVO_BIN'
     if huerto.tarifa_pago < 0 or huerto.tipo_unidad != ('BIN' if colectiva else 'CAPACHO'):
         return None
-    return {'cuartel_id': cuartel.pk, 'huerto_id': huerto.pk, 'unidad': 'CAPACHO',
+    return {'cuartel_id': identificador_offline(cuartel.pk), 'huerto_id': identificador_offline(huerto.pk), 'unidad': 'CAPACHO',
             'tarifa': 0 if colectiva else huerto.tarifa_pago, 'cuadrilla': str(miembro.cuadrilla_id) if miembro else None,
             'modalidad': modalidad, 'tarifa_bin': huerto.tarifa_pago if colectiva else None}
 
@@ -110,20 +110,20 @@ def preparar(request):
                                  cuartel=trabajador.cuartel_asignado.nombre,
                                  huerto=trabajador.cuartel_asignado.huerto.nombre,
                                  predio=trabajador.cuartel_asignado.huerto.predio.nombre,
-                                 predio_id=trabajador.cuartel_asignado.huerto.predio_id,
+                                 predio_id=identificador_offline(trabajador.cuartel_asignado.huerto.predio_id),
                                  cuadrilla_nombre=miembro.cuadrilla.nombre if miembro else None,
                                  ultima=trabajador.ultima_entrega_en.isoformat() if trabajador.ultima_entrega_en else None))
         # Huella por jornada para buscar el RUT completo sin descargarlo como texto.
         trabajadores[-1]['rut_busqueda'] = hashlib.sha256(
             (sal_busqueda + ':' + clave_rut_busqueda(trabajador.pk)).encode('utf-8')).hexdigest()
-    grupos = [{'id': str(g.pk), 'nombre': g.nombre, 'cuartel_id': g.cuartel_id,
+    grupos = [{'id': str(g.pk), 'nombre': g.nombre, 'cuartel_id': identificador_offline(g.cuartel_id),
                'cuartel': g.cuartel.nombre, 'huerto': g.cuartel.huerto.nombre,
                'modalidad': g.modalidad_pago} for g in cuadrillas_asignadas(request.user)]
     paquete = {'version': 2, 'propietario': str(request.user.trabajador.qr_uuid),
                'desde': ahora.isoformat(), 'hasta': hasta.isoformat(),
                'intervalo': intervalo_minimo(), 'trabajadores': trabajadores, 'cuadrillas': grupos,
                'busqueda_sal': sal_busqueda, 'regla_autorizacion': 2,
-               'cuarteles_autorizados': sorted(cuarteles_autorizados(request.user))}
+               'cuarteles_autorizados': sorted(identificador_offline(pk) for pk in cuarteles_autorizados(request.user))}
     # No renovar la sesión en cada actualización automática de datos.
     if request.session.get('preparar_jornada'):
         request.session['preparar_jornada'] = False
@@ -185,7 +185,7 @@ def sincronizar(request):
         trabajador = trabajadores_cosecha(request.user).filter(qr_uuid=qr).first()
         actual = asignacion(trabajador, request.user, fecha=timezone.localdate(momento)) if trabajador else None
         comparables = ('cuartel_id', 'huerto_id', 'unidad', 'tarifa', 'cuadrilla')
-        if original.get('predio_id') is not None and trabajador and trabajador.cuartel_asignado and original['predio_id'] != trabajador.cuartel_asignado.huerto.predio_id:
+        if original.get('predio_id') is not None and trabajador and trabajador.cuartel_asignado and original['predio_id'] != identificador_offline(trabajador.cuartel_asignado.huerto.predio_id):
             raise ValidationError('Cambió el predio de la entrega. Conserva el pendiente para revisión.')
         # Los paquetes v1 y sus pendientes siguen siendo válidos como pago individual.
         cambio_modalidad = actual and (actual['modalidad'] != original.get('modalidad', 'INDIVIDUAL') or

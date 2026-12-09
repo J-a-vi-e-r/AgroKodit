@@ -1,0 +1,9 @@
+# Solo para la rama de ensayo; no combinar con requirements.txt de Djongo.
+asgiref==3.13.0
+Django==5.2.20
+django-mongodb-backend==5.2.4
+dnspython==2.9.2
+pymongo==4.20.2
+pytz==2026.6
+sqlparse==0.6.1
+tzdata==2026.6

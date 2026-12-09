@@ -1,7 +1,7 @@
 """Producción y ganancias del panel, calculadas sin modificar las entregas."""
 from collections import defaultdict
 from calendar import Calendar, monthrange
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as zona_utc
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -15,8 +15,8 @@ from .servicios_cuadrillas import resumen_jornada
 def consulta_entregas(trabajador_id, desde, hasta, jornadas):
     # El margen UTC cubre los extremos del día local sin suponer un desfase fijo
     # ni crear medianoches inexistentes durante cambios de horario de verano.
-    limite_inferior = datetime.combine(desde - timedelta(days=1), time.min, tzinfo=timezone.utc)
-    limite_superior = datetime.combine(hasta + timedelta(days=2), time.min, tzinfo=timezone.utc)
+    limite_inferior = datetime.combine(desde - timedelta(days=1), time.min, tzinfo=zona_utc.utc)
+    limite_superior = datetime.combine(hasta + timedelta(days=2), time.min, tzinfo=zona_utc.utc)
     return RegistroCosecha.objects.filter(trabajador_id=trabajador_id).filter(
         Q(registrada_en__gte=limite_inferior, registrada_en__lt=limite_superior)
         | Q(registrada_en__isnull=True, fecha__gte=desde, fecha__lte=hasta)
@@ -31,7 +31,7 @@ def fecha_entrega(registro, jornada):
     if registro.registrada_en is not None:
         momento = registro.registrada_en
         if timezone.is_naive(momento):
-            momento = timezone.make_aware(momento, timezone.utc)
+            momento = timezone.make_aware(momento, zona_utc.utc)
         return timezone.localdate(momento)
     # No inventar horas históricas: conservar la fecha conocida como respaldo.
     return registro.fecha
@@ -148,7 +148,7 @@ def _historial_preparado(trabajador, fecha, registros, jornadas):
             produccion_incompleta = True
         hora = registro.registrada_en
         if hora is not None and timezone.is_naive(hora):
-            hora = timezone.make_aware(hora, timezone.utc)
+            hora = timezone.make_aware(hora, zona_utc.utc)
         fila = {'hora': hora, 'cantidad': cantidad, 'unidad': unidad, 'tarifa': tarifa,
                 'monto': None, 'estado': 'Por confirmar', 'colectiva': False}
         detalles.append(fila)
@@ -192,7 +192,7 @@ def _historial_preparado(trabajador, fecha, registros, jornadas):
         repartos.append(participacion)
 
     return {'fecha': fecha, 'entregas': sorted(detalles, key=lambda fila: (
-                fila['hora'] is None, fila['hora'] or datetime.min.replace(tzinfo=timezone.utc))),
+                fila['hora'] is None, fila['hora'] or datetime.min.replace(tzinfo=zona_utc.utc))),
             'produccion': [{'unidad': u, 'cantidad': c} for u, c in sorted(produccion.items())],
             'produccion_incompleta': produccion_incompleta,
             'confirmada': confirmada if confirmada_conocida or not desconocidos else None,

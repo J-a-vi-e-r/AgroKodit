@@ -171,8 +171,11 @@ def registrar_personal(*, usuario, datos):
     valores = formulario.cleaned_data
     if connection.vendor == 'djongo':
         return _registrar_personal_mongo(valores)
-    with transaction.atomic():
-        # Rama SQL: cuenta, perfil y activación comparten el rollback local.
+    atomic = transaction.atomic
+    if connection.vendor == 'mongodb':
+        from django_mongodb_backend.transaction import atomic
+    with atomic():
+        # Cuenta, perfil y activación comparten la transacción del backend.
         cuenta = User.objects.create_user(username=valores['rut'], password=valores['password'],
             first_name=valores['nombre'], last_name=valores['apellido'], is_active=False,
             is_staff=False, is_superuser=False)

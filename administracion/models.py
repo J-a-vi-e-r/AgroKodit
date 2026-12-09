@@ -134,8 +134,7 @@ class Tarifa(models.Model):
     objects = TarifaQuerySet.as_manager()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['clave_automatica'],
-            condition=models.Q(clave_automatica__isnull=False), name='tarifa_auto_clave_unica')]
+        constraints = [models.UniqueConstraint(fields=['clave_automatica'], name='tarifa_auto_clave_unica')]
 
     def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
         from django.db import router

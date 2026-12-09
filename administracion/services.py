@@ -1,5 +1,6 @@
 import math
 import uuid
+from bson import ObjectId
 
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -10,6 +11,11 @@ from .forms import trabajadores_cosecha
 from .models import Huerto, RegistroCosecha
 from .permisos import es_planillera
 from .control_entregas import intervalo_minimo, reservar_entrega, reservar_entrega_historica, liberar_reserva
+
+
+def identificador_offline(valor):
+    # Contrato JSON explícito: los enteros históricos conservan su tipo.
+    return str(valor) if isinstance(valor, ObjectId) else valor
 
 
 def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=None, trabajador_qr=None, registrada_offline_en=None, instantanea_offline=None):
@@ -90,10 +96,10 @@ def _registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=N
     unidad = 'CAPACHO' if colectiva else huerto.tipo_unidad
     precio = 0 if colectiva else huerto.tarifa_pago
     if historica:
-        if instantanea_offline and instantanea_offline.get('predio_id') is not None and instantanea_offline['predio_id'] != huerto.predio_id:
+        if instantanea_offline and instantanea_offline.get('predio_id') is not None and instantanea_offline['predio_id'] != identificador_offline(huerto.predio_id):
             raise ValidationError('Cambió el predio. Conserva la entrega para revisión.')
         # Revalidar aquí también: el endpoint pudo leer antes de un cambio administrativo.
-        actual = {'cuartel_id': cuartel.pk, 'huerto_id': huerto.pk, 'unidad': unidad, 'tarifa': precio,
+        actual = {'cuartel_id': identificador_offline(cuartel.pk), 'huerto_id': identificador_offline(huerto.pk), 'unidad': unidad, 'tarifa': precio,
                   'cuadrilla': str(jornada.cuadrilla_id) if jornada else None}
         modalidad_original = (instantanea_offline or {}).get('modalidad', 'INDIVIDUAL')
         cambio_modalidad = modalidad_original != ('COLECTIVO_BIN' if colectiva else 'INDIVIDUAL')

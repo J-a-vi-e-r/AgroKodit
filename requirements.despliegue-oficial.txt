@@ -1,0 +1,3 @@
+# Configuracion alojada de ensayo; nunca combinar con requirements.txt de Djongo.
+-r requirements.linux-ensayo.txt
+whitenoise==6.12.0
