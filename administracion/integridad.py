@@ -19,7 +19,10 @@ def clave_geografica(valor):
 
 def obtener_geografico(modelo, clave):
     try:
-        clave = clave_geografica(clave)
+        if modelo._meta.pk.get_internal_type() == 'ObjectIdAutoField':
+            clave = modelo._meta.pk.to_python(clave)
+        else:
+            clave = clave_geografica(clave)
     except ValidationError:
         raise Http404('Identificador de ubicación inválido.')
     return get_object_or_404(modelo, pk=clave)
