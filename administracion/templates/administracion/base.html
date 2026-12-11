@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{% static 'administracion/css/estilos.css' %}?v=tema-neutro-2">
     <link rel="stylesheet" href="{% static 'administracion/css/movil.css' %}?v=tema-neutro-2">
     <link rel="stylesheet" href="{% static 'administracion/css/tema.css' %}?v=tema-neutro-2">
-    {% if administrador_agrokodit or gestion_personal %}<link rel="stylesheet" href="{% static 'administracion/css/gestion.css' %}?v=composicion-admin-1">{% endif %}
+    {% if administrador_agrokodit or gestion_personal %}<link rel="stylesheet" href="{% static 'administracion/css/gestion.css' %}?v=menu-admin-3">{% endif %}
     {% block estilos_pagina %}{% endblock %}
 </head>
 <body class="{% if administrador_agrokodit %}administracion-ui {% endif %}{% if administrador_agrokodit or gestion_personal %}gestion-ui {% endif %}{% block clase_body %}{% endblock %}" data-cuenta-activa="{{ user.is_authenticated|yesno:'si,no' }}" data-qr-propio="{{ user.trabajador.qr_uuid|default:'' }}" data-envios-cuenta="{{ user.pk|default_if_none:'' }}">
@@ -42,35 +42,38 @@
             {% elif not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}
             <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
             {% elif administrador_agrokodit %}
-            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuMovil" aria-controls="menuMovil" aria-expanded="false" aria-label="Abrir o cerrar menú"><span class="navbar-toggler-icon"></span></button></div>
-            <div class="collapse navbar-collapse" id="menuMovil">
-                <p class="text-white-50 small mt-3 mb-2">{% if administrador_agrokodit %}Administrador{% else %}{{ user.trabajador.cargo|default:'Trabajador' }}{% endif %}</p>
-                <ul class="navbar-nav gap-1 mb-3">
-                    {% if administrador_agrokodit %}
-                    <li class="nav-item"><a class="nav-link" href="{% url 'inicio' %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>Panel principal</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'predios' %}" {% if request.resolver_match.url_name == 'predios' %}aria-current="page"{% endif %}>Gestión de Predios</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'huertos' %}" {% if request.resolver_match.url_name == 'huertos' %}aria-current="page"{% endif %}>Gestión de Huertos</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'cuarteles' %}" {% if request.resolver_match.url_name == 'cuarteles' %}aria-current="page"{% endif %}>Gestión de Cuarteles</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'trabajadores' %}" {% if request.resolver_match.url_name == 'trabajadores' %}aria-current="page"{% endif %}>Personal y Trabajadores</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'invitaciones' %}" {% if request.resolver_match.url_name == 'invitaciones' %}aria-current="page"{% endif %}>Invitaciones</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'cuadrillas' %}" {% if request.resolver_match.url_name == 'cuadrillas' %}aria-current="page"{% endif %}>Gestión de Cuadrillas</a></li>
-                    {% elif gestion_personal %}
-                    <li class="nav-item"><a class="nav-link" href="{% url 'recursos_humanos' %}">Personal y Trabajadores</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'invitaciones' %}" {% if request.resolver_match.url_name == 'invitaciones' %}aria-current="page"{% endif %}>Invitaciones</a></li>
-                    {% elif request.resolver_match.url_name == 'jefe_cuadrilla' %}
-                    <li class="nav-item"><a class="nav-link" href="{% url 'jefe_cuadrilla' %}">Mis Cuadrillas</a></li>
-                    {% else %}
-                    <li class="nav-item"><a class="nav-link" href="{% url 'inicio' %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>Mi panel</a></li>
-                    {% if user.trabajador.qr_uuid %}<li class="nav-item"><a class="nav-link" href="{% if user.trabajador.cargo.strip|lower == 'temporero/a' or user.trabajador.cargo.strip|lower == 'temporero' %}{% url 'mi_qr' %}{% else %}{% url 'trabajador_qr' user.trabajador.qr_uuid %}{% endif %}">Ver mi QR</a></li>{% endif %}
-                    {% endif %}
-                </ul>
-                <form action="{% url 'logout' %}" method="post" class="mb-2">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100">Cerrar sesión</button></form>
-            </div>
+            <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}<button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#menuMovilAdmin" aria-controls="menuMovilAdmin" aria-haspopup="dialog" aria-label="Abrir menú"><span class="navbar-toggler-icon"></span></button></div>
             {% else %}
             <div class="acciones-navbar">{% include 'administracion/tema_boton.html' %}{% include 'administracion/boton_opciones_usuario.html' %}</div>
             {% endif %}
         </div>
     </nav>
+
+    {% if administrador_agrokodit %}
+    <div class="offcanvas-lg offcanvas-start d-lg-none" id="menuMovilAdmin" tabindex="-1" aria-labelledby="tituloMenuMovilAdmin">
+        <div class="offcanvas-header">
+            <h2 class="offcanvas-title h5" id="tituloMenuMovilAdmin"><i class="bi bi-tree-fill" aria-hidden="true"></i> AgroKODIT</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#menuMovilAdmin" aria-label="Cerrar menú"></button>
+        </div>
+        <div class="offcanvas-body">
+            <nav aria-labelledby="tituloMenuMovilAdmin">
+                <ul class="nav flex-column gap-1 mb-3">
+                    <li class="nav-item"><a class="nav-link" href="{% url 'inicio' %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}><i class="bi bi-clipboard-data-fill" aria-hidden="true"></i>Panel principal</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'predios' %}" {% if request.resolver_match.url_name == 'predios' %}aria-current="page"{% endif %}><i class="bi bi-geo-alt" aria-hidden="true"></i>Gestión de Predios</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'huertos' %}" {% if request.resolver_match.url_name == 'huertos' %}aria-current="page"{% endif %}><i class="bi bi-grid-fill" aria-hidden="true"></i>Gestión de Huertos</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'cuarteles' %}" {% if request.resolver_match.url_name == 'cuarteles' %}aria-current="page"{% endif %}><i class="bi bi-grid-3x3" aria-hidden="true"></i>Gestión de Cuarteles</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'trabajadores' %}" {% if request.resolver_match.url_name == 'trabajadores' %}aria-current="page"{% endif %}><i class="bi bi-people-fill" aria-hidden="true"></i>Personal y Trabajadores</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'invitaciones' %}" {% if request.resolver_match.url_name == 'invitaciones' %}aria-current="page"{% endif %}><i class="bi bi-envelope-plus" aria-hidden="true"></i>Invitaciones</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'cuadrillas' %}" {% if request.resolver_match.url_name == 'cuadrillas' %}aria-current="page"{% endif %}><i class="bi bi-people" aria-hidden="true"></i>Gestión de Cuadrillas</a></li>
+                </ul>
+            </nav>
+            <form action="{% url 'logout' %}" method="post" class="menu-admin-form-salir">
+                {% csrf_token %}
+                <button type="submit" class="btn menu-admin-salir w-100 text-start"><i class="bi bi-box-arrow-left" aria-hidden="true"></i>Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Menú Lateral Animado -->
     {% if administrador_agrokodit %}

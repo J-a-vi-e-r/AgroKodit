@@ -63,7 +63,7 @@ function preparar(lista) {
     return tarea;
 }
 
-async function respaldoPublico(url) {
+async function respaldoPublico(url, sinRespuesta = false) {
     const propio = url.pathname === new URL('mi-qr/', BASE).pathname;
     const planillera = url.pathname === new URL('planillera/', BASE).pathname;
     let orden = propio ? [[publicaQR, recursosQR]] : [[publica, recursos]];
@@ -75,7 +75,10 @@ async function respaldoPublico(url) {
     for (const [pantalla, lista] of orden) {
         if (await verificar(lista)) return caches.match(pantalla, {cacheName: CACHE_PUBLICA});
     }
-    return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgroKODIT</title><body><h1>AgroKODIT</h1><p>El modo sin conexión aún no está preparado en este dispositivo. Conéctate y entra a Planillera hasta ver «Listo para trabajar sin conexión».</p><p>Los registros pendientes se conservan. No borres el almacenamiento.</p><a href="' + BASE.pathname + '">Reintentar</a></body></html>', {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
+    const mensaje = sinRespuesta
+        ? 'No pudimos conectar con AgroKODIT. El modo sin conexión aún no está preparado en este dispositivo.'
+        : 'AgroKODIT no está disponible en este momento.';
+    return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgroKODIT</title><body><h1>AgroKODIT</h1><p>' + mensaje + '</p><p>Los registros pendientes se conservan. No borres el almacenamiento.</p><a href="' + BASE.pathname + '">Reintentar</a></body></html>', {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
 }
 
 self.addEventListener('activate', evento => { evento.waitUntil(self.clients.claim()); });
@@ -87,18 +90,19 @@ self.addEventListener('fetch', evento => {
     } else if (evento.request.mode === 'navigate' && url.origin === BASE.origin) {
         const arranque = [BASE.pathname, new URL('planillera/', BASE).pathname, new URL('mi-qr/', BASE).pathname].includes(url.pathname);
         evento.respondWith((async () => {
+            let respuesta;
             try {
-                const respuesta = await fetch(evento.request, {cache: 'no-store'});
-                if (arranque && respuesta.status >= 500) return respaldoPublico(url);
-                if (arranque && respuesta.ok && (respuesta.headers.get('Content-Type') || '').includes('text/html')) {
-                    const texto = await respuesta.clone().text();
-                    if (!texto.includes('id="contenidoAplicacion"') && !texto.includes('id="formLogin"')) return respaldoPublico(url);
-                }
-                return respuesta;
+                respuesta = await fetch(evento.request, {cache: 'no-store'});
             } catch (error) {
                 if (!arranque) throw error;
-                return respaldoPublico(url);
+                return respaldoPublico(url, true);
             }
+            if (arranque && respuesta.status >= 500) return respaldoPublico(url);
+            if (arranque && respuesta.ok && (respuesta.headers.get('Content-Type') || '').includes('text/html')) {
+                const texto = await respuesta.clone().text().catch(() => '');
+                if (!texto.includes('id="contenidoAplicacion"') && !texto.includes('id="formLogin"')) return respaldoPublico(url);
+            }
+            return respuesta;
         })());
     }
     // Ninguna respuesta de API, sesión, CSRF o página privada entra al caché.

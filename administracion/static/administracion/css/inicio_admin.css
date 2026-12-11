@@ -1,0 +1,155 @@
+/* Paleta del Panel principal del Administrador. */
+body.inicio-admin-ui {
+    --app-fondo: #f6f2e7;
+    --app-superficie: #fffdf7;
+    --app-suave: #f0ebdd;
+    --app-borde: #d8d1bf;
+    --app-acento: #244c37;
+    --app-acento-hover: #193b29;
+    --app-secundaria-hover: var(--app-acento-hover);
+    --app-foco: #386747;
+    --app-nav-rgb: 31, 62, 45;
+    --app-nav-seleccion: #e3eddc;
+    --app-nav-texto-seleccion: #203c2c;
+    background: var(--app-fondo);
+}
+
+[data-bs-theme="dark"] body.inicio-admin-ui {
+    --app-fondo: #102b2a;
+    --app-superficie: #142f2d;
+    --app-suave: #17332f;
+    --app-texto: #f1f5eb;
+    --app-secundario: #c2cfc0;
+    --app-borde: #47625b;
+    --app-acento: #d6e3c6;
+    --app-acento-hover: #ebf2e1;
+    --app-contraste: #17261b;
+    --app-foco: #d6e3c6;
+    --app-nav-rgb: 12, 31, 29;
+    --app-nav-seleccion: #23413b;
+    --app-nav-texto-seleccion: var(--app-texto);
+    --inicio-lima: #c7ee65;
+    background-image: radial-gradient(ellipse 95% 115% at 28% 0%,
+        #24524d 0%, #193c38 47%, transparent 95%);
+}
+
+[data-bs-theme="dark"] .inicio-admin .inicio-admin-tarjeta {
+    background-image: linear-gradient(to bottom, #28504a, #1c3d38 32%, var(--app-superficie));
+    border-top-color: #71958a;
+    box-shadow: inset 0 1px #c5ebd624;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    [data-bs-theme="dark"] .inicio-admin .inicio-admin-tarjeta {
+        transition: border-top-color .18s ease, box-shadow .18s ease;
+    }
+
+    [data-bs-theme="dark"] .inicio-admin .inicio-admin-tarjeta:hover {
+        border-top-color: #93b8aa;
+        box-shadow: inset 0 1px #c5ebd650;
+    }
+}
+
+[data-bs-theme="dark"] .inicio-admin-tarjeta .btn-success {
+    --bs-btn-color: var(--app-acento);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: #849684;
+    --bs-btn-hover-bg: #35483a;
+    --bs-btn-hover-color: var(--app-texto);
+    --bs-btn-hover-border-color: #a4b4a1;
+    --bs-btn-active-bg: #35483a;
+    --bs-btn-active-color: var(--app-texto);
+    --bs-btn-active-border-color: #a4b4a1;
+}
+
+[data-bs-theme="dark"] .inicio-admin-ui .sidebar-animada {
+    --barra-acento: var(--inicio-lima);
+}
+
+[data-bs-theme="dark"] .inicio-admin-ui .navegacion-movil .nav-link[aria-current="page"] {
+    box-shadow: inset 3px 0 var(--inicio-lima);
+}
+
+.inicio-admin-ui .sidebar-animada {
+    --barra-fondo: rgb(var(--app-nav-rgb));
+    --barra-seleccion: var(--app-nav-seleccion);
+    --barra-texto-seleccion: var(--app-nav-texto-seleccion);
+    --barra-foco: #d0e6a0;
+}
+
+.inicio-admin-ui .sidebar-animada .nav-item-animado.activo {
+    background-color: var(--barra-seleccion);
+    border-radius: 8px;
+}
+
+.inicio-admin-ui .sidebar-animada .nav-item-animado.activo .nav-icono {
+    background-color: transparent;
+    color: var(--barra-texto-seleccion);
+}
+
+.inicio-admin-ui .navegacion-movil .nav-link {
+    color: var(--app-nav-texto);
+    border-radius: .5rem;
+    padding-inline: .75rem;
+}
+
+.inicio-admin-ui .navegacion-movil .nav-link:hover {
+    background-color: var(--app-nav-hover);
+}
+
+.inicio-admin-ui .navegacion-movil .nav-link[aria-current="page"] {
+    background-color: var(--app-nav-seleccion);
+    color: var(--app-nav-texto-seleccion);
+    font-weight: 700;
+}
+
+.inicio-admin-ui .inicio-admin-encabezado {
+    border-bottom: 1px solid var(--app-borde);
+    margin-bottom: 1.25rem;
+    padding-bottom: .9rem;
+}
+
+.inicio-admin-encabezado h1 {
+    font-size: clamp(1.65rem, 3vw, 2.35rem);
+    font-weight: 750;
+    letter-spacing: -.035em;
+    margin-bottom: .3rem;
+}
+
+.inicio-admin-encabezado p,
+.inicio-admin-tarifa .tarifa-etiqueta {
+    color: var(--app-secundario);
+    margin: 0;
+}
+
+.inicio-admin .inicio-admin-tarjeta,
+.inicio-admin-vacio {
+    border: 1px solid var(--app-borde);
+    border-radius: .85rem;
+    background: var(--app-superficie);
+}
+
+.inicio-admin-vacio {
+    padding: clamp(1.5rem, 4vw, 2.75rem) 1rem;
+}
+
+.inicio-admin-tarjeta h2 { overflow-wrap: anywhere; }
+
+.inicio-admin-tarjeta .btn:focus-visible {
+    outline: 3px solid var(--app-foco);
+    outline-offset: 3px;
+}
+
+.inicio-admin-tarifa {
+    padding: .7rem .8rem;
+    border-radius: .5rem;
+    background: var(--app-suave);
+    font-variant-numeric: tabular-nums;
+}
+
+.inicio-admin-modal-header {
+    background-color: rgb(var(--app-nav-rgb));
+    color: var(--app-nav-texto);
+}
+
+.inicio-admin-modal-header :focus-visible { outline-color: #d0e6a0; }

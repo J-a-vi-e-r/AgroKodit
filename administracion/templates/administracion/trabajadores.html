@@ -50,12 +50,10 @@
         <button class="btn btn-outline-success" type="submit">Filtrar</button>
         <a class="btn btn-outline-secondary" id="limpiarFiltrosPersonal" href="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}">Limpiar filtros</a>
     </form>
-    {% if not es_panel_rrhh %}
     <p class="small text-muted" id="resumenPersonal" role="status">
         {% if cantidad_resultados_personal %}Mostrando {{ pagina_personal.start_index }}–{{ pagina_personal.end_index }} de {{ cantidad_resultados_personal }} resultados{% else %}0 resultados{% endif %}.
         Página {{ pagina_personal.number }} de {{ pagina_personal.paginator.num_pages }}.
     </p>
-    {% endif %}
     <div class="row" id="listaPersonal" tabindex="-1">
         {% for trabajador in lista_trabajadores %}
         <div class="col-12 col-md-6 col-xl-4 mb-4">

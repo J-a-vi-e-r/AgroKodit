@@ -1,49 +1,48 @@
 {% extends 'administracion/base.html' %}
 {% load static presentacion %}
-{% block estilos_pagina %}{% if not administrador_agrokodit %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endif %}{% endblock %}
-{% block clase_body %}{% if not administrador_agrokodit %}temporero-ui{% endif %}{% endblock %}
+{% block estilos_pagina %}{% if administrador_agrokodit %}<link rel="stylesheet" href="{% static 'administracion/css/inicio_admin.css' %}">{% else %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endif %}{% endblock %}
+{% block clase_body %}{% if administrador_agrokodit %}inicio-admin-ui{% else %}temporero-ui{% endif %}{% endblock %}
 
 {% block contenido %}
-<div class="container mt-5{% if administrador_agrokodit %} gestion-pagina{% else %} temporero-page{% endif %}">
+<div class="container mt-5{% if administrador_agrokodit %} gestion-pagina inicio-admin{% else %} temporero-page{% endif %}">
     
     {# 1. MODO ADMINISTRADOR / DUEÑO #}
     {% if administrador_agrokodit %}
         {% include 'administracion/avisos_integridad.html' %}
         {% if reportes_preparados %}<a class="btn btn-outline-success mb-3" href="{% url 'reportes_jornada' %}">Reportes de jornada</a>{% endif %}
-        <div class="d-flex justify-content-between align-items-end border-bottom pb-3 mb-4">
-            <div>
-                <p class="gestion-etiqueta">Administración</p>
-                <h2 class="text-success fw-bold mb-0">Panel de Control Principal</h2>
-                <p class="text-muted mb-0">Gestión rápida de tarifas y unidades por Huerto.</p>
-            </div>
-        </div>
+        <header class="inicio-admin-encabezado">
+            <h1>Panel principal</h1>
+            <p>Tarifas y unidades por huerto.</p>
+        </header>
 
-        <div class="row g-4 mb-4">
+        <div class="row g-3 mb-4">
             {% for huerto in lista_huertos %}
             <div class="col-md-4">
-                <div class="card h-100 border-0 shadow-sm rounded-4 border-start border-success border-4">
+                <div class="card h-100 inicio-admin-tarjeta">
                     <div class="card-body p-4">
-                        <h5 class="text-success text-uppercase fw-bold mb-1">{{ huerto.nombre }}</h5>
+                        <h2 class="h5 fw-bold mb-1">{{ huerto.nombre }}</h2>
                         <p class="text-muted small mb-3"><i class="bi bi-geo-alt"></i>{{ huerto.predio.nombre }}</p>
 
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="tarifa-etiqueta">Tarifa actual:</span>
+                        <div class="inicio-admin-tarifa d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                            <span class="tarifa-etiqueta">Tarifa actual</span>
                             <span class="fs-5 fw-bold">
                                 {{ huerto.tarifa_pago|moneda_cl }}
                                 <small class="fs-6 fw-normal text-muted">/ {{ huerto.get_tipo_unidad_display }}</small>
                             </span>
                         </div>
 
-                        <button class="btn btn-outline-success btn-sm w-100 mt-4 fw-bold" data-bs-toggle="modal" data-bs-target="#modalTarifa{{ huerto.id }}">
-                            <i class="bi bi-currency-dollar"></i> Cambiar Tarifa
+                        <button class="btn btn-success btn-sm w-100 mt-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalTarifa{{ huerto.id }}">
+                            <i class="bi bi-currency-dollar"></i> Cambiar tarifa
                         </button>
                     </div>
                 </div>
             </div>
             {% empty %}
-            <div class="col-12 text-center py-5">
-                <p class="text-muted fs-5">No hay huertos registrados en el sistema</p>
-                <a href="{% url 'huertos' %}" class="btn btn-success mt-2">Ir a crear un huerto</a>
+            <div class="col-12">
+                <div class="inicio-admin-vacio text-center">
+                    <h2 class="h5 mb-3">Aún no hay huertos</h2>
+                    <a href="{% url 'huertos' %}" class="btn btn-success">Crear huerto</a>
+                </div>
             </div>
             {% endfor %}
         </div>  
@@ -127,9 +126,9 @@
         <div class="modal fade" id="modalTarifa{{ huerto.id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow">
-                    <div class="modal-header bg-success text-white border-0">
-                        <h5 class="modal-title fw-bold">Actualizar: {{ huerto.nombre }}</h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <div class="modal-header inicio-admin-modal-header">
+                        <h5 class="modal-title fw-bold">Tarifa: {{ huerto.nombre }}</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
                     <form action="{% url 'inicio' %}" method="POST">
                         {% csrf_token %}
@@ -152,7 +151,7 @@
                         </div>
                         <div class="modal-footer border-0 bg-light">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-success">Guardar Nueva Tarifa</button>
+                            <button type="submit" class="btn btn-success">Guardar tarifa</button>
                         </div>
                     </form>
                 </div>

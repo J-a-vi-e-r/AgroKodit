@@ -780,16 +780,63 @@ class PaginacionAdministradorTests(TestCase):
         self.assertContains(respuesta,'Nombre a conservar',status_code=400)
         self.assertTrue(respuesta.context['abrir_alta'])
 
-    def test_rrhh_sigue_sin_paginacion_ni_buscador(self):
-        self.crear(0,60)
-        cuenta=User.objects.create_user(username='rrhh-paginacion')
-        Trabajador.objects.create(rut='10000000-1',usuario=cuenta,cargo='Recursos Humanos')
+    def entrar_rrhh(self):
+        cuenta = User.objects.create_user(username='rrhh-paginacion')
+        Trabajador.objects.create(rut='10000000-1', usuario=cuenta, cargo='Recursos Humanos')
         self.client.force_login(cuenta)
-        respuesta=self.client.get(reverse('recursos_humanos'),{'pagina':2,'q':'No debe filtrar'})
-        self.assertEqual(len(respuesta.context['lista_trabajadores']),60)
-        self.assertIsNone(respuesta.context['pagina_personal'])
-        self.assertNotContains(respuesta,'id="busquedaPersonal"')
-        self.assertNotContains(respuesta,'aria-label="Paginaci')
+        return reverse('recursos_humanos')
+
+    def test_rrhh_pagina_despues_de_filtrar_y_conserva_contadores(self):
+        personas = self.crear(0, 60)
+        url = self.entrar_rrhh()
+        # La cuenta staff queda fuera antes de contar o cortar las paginas.
+        excluido = User.objects.create_user(username='rrhh-excluido', is_staff=True)
+        Trabajador.objects.create(rut='10000001-1', usuario=excluido, cargo='Temporero/a')
+        filtros = {'estado': 'activos', 'asignacion': 'todos', 'q': 'No debe filtrar'}
+        activos = [p.pk for i, p in enumerate(personas) if i % 4 != 3]
+        for pagina, esperados in ((1, activos[:25]), (2, activos[25:])):
+            respuesta = self.client.get(url, {**filtros, 'pagina': pagina})
+            with self.subTest(pagina=pagina):
+                self.assertEqual([p.pk for p in respuesta.context['lista_trabajadores']], esperados)
+                self.assertEqual(respuesta.context['cantidad_resultados_personal'], 45)
+                self.assertEqual(respuesta.context['cantidad_activos'], 45)
+                self.assertEqual(respuesta.context['cantidad_inactivos'], 15)
+                self.assertEqual(respuesta.context['cantidad_pendientes_asignacion'], 15)
+                self.assertEqual(respuesta.context['pagina_personal'].number, pagina)
+                self.assertContains(respuesta, 'estado=activos&amp;asignacion=todos&amp;pagina=')
+                self.assertNotContains(respuesta, 'id="busquedaPersonal"')
+                self.assertNotContains(respuesta, 'q=No')
+        pendientes = self.client.get(url, {'estado': 'inactivos', 'asignacion': 'pendientes', 'pagina': 2})
+        self.assertEqual(pendientes.context['pagina_personal'].number, 1)
+        self.assertEqual([p.pk for p in pendientes.context['lista_trabajadores']], [p.pk for p in personas[3::4]])
+        self.assertEqual(pendientes.context['cantidad_pendientes_asignacion'], 15)
+        self.assertEqual(self.client.get(reverse('detalle_personal', args=[excluido.trabajador.pk])).status_code, 404)
+
+    def test_rrhh_acciones_desde_segunda_pagina_y_retorno_filtrado(self):
+        personas = self.crear(0, 26)
+        persona = personas[-1]
+        User.objects.filter(pk__in=[p.usuario_id for p in personas]).update(is_active=True)
+        url = self.entrar_rrhh()
+        consulta = '?estado=activos&asignacion=todos&pagina=2'
+        detalle = reverse('detalle_personal', args=[persona.pk])
+        asignar = reverse('asignar_pendiente_rrhh', args=[persona.pk])
+        editar = reverse('editar_trabajador', args=[persona.pk])
+        estado = reverse('estado_trabajador', args=[persona.pk])
+        pagina = self.client.get(url + consulta)
+        for accion in (detalle, asignar, editar, estado):
+            self.assertContains(pagina, accion)
+        self.assertEqual(self.client.get(detalle).status_code, 200)
+        self.assertEqual(self.client.get(asignar).status_code, 200)
+        guardada = self.client.post(editar + consulta, {'cargo': 'Temporero/a', 'cuartel_id': str(self.cuartel.pk)})
+        self.assertRedirects(guardada, url + consulta)
+        persona.refresh_from_db()
+        self.assertEqual(persona.cuartel_asignado_id, self.cuartel.pk)
+        desactivada = self.client.post(estado + consulta, {'activo': '0'})
+        self.assertRedirects(desactivada, url + consulta)
+        listado = self.client.get(desactivada.url)
+        self.assertEqual(listado.context['pagina_personal'].number, 1)
+        self.assertEqual(len(listado.context['lista_trabajadores']), 25)
+        self.assertEqual(listado.context['cantidad_inactivos'], 1)
 
     def test_csrf_y_staff_sin_grupo_no_conceden_acceso(self):
         persona=self.crear(0,1)[0]

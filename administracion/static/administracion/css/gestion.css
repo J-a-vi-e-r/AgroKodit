@@ -215,3 +215,68 @@
     .detalle-gestion .detalle-datos { gap: .65rem; }
 }
 @media (max-width: 359.98px) { .detalle-gestion .detalle-datos { grid-template-columns: 1fr; } }
+
+/* Navegación móvil de Administrador. Bootstrap gestiona el fondo y el foco. */
+#menuMovilAdmin {
+    --bs-offcanvas-width: min(330px, 85vw);
+    --bs-offcanvas-bg: var(--app-superficie);
+    --bs-offcanvas-color: var(--app-texto);
+    --bs-offcanvas-border-color: var(--app-borde);
+}
+
+#tituloMenuMovilAdmin,
+#menuMovilAdmin :is(.nav-link, .menu-admin-salir) {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+
+#tituloMenuMovilAdmin .bi,
+#menuMovilAdmin :is(.nav-link, .menu-admin-salir) .bi {
+    flex: 0 0 1.25rem;
+    text-align: center;
+    color: var(--app-acento);
+}
+
+#menuMovilAdmin .nav-link[aria-current="page"] .bi {
+    color: inherit;
+}
+
+#menuMovilAdmin :is(.nav-link, .menu-admin-salir) {
+    padding: .7rem .8rem;
+    border-radius: .55rem;
+    color: var(--app-texto);
+}
+
+#menuMovilAdmin :is(.nav-link, .menu-admin-salir):hover {
+    background: var(--app-suave);
+}
+
+#menuMovilAdmin .nav-link[aria-current="page"] {
+    background: var(--app-nav-seleccion);
+    color: var(--app-nav-texto-seleccion);
+    font-weight: 700;
+    box-shadow: inset 3px 0 var(--app-acento);
+}
+
+#menuMovilAdmin .offcanvas-body {
+    display: flex;
+    flex-direction: column;
+}
+
+#menuMovilAdmin .menu-admin-form-salir {
+    margin-top: auto;
+    padding-top: .75rem;
+    border-top: 1px solid var(--app-borde);
+}
+
+#menuMovilAdmin .menu-admin-salir {
+    justify-content: flex-start;
+    min-height: 44px;
+    border: 0;
+}
+
+#menuMovilAdmin .menu-admin-salir:focus-visible {
+    outline: 3px solid var(--app-foco);
+    outline-offset: -3px;
+}

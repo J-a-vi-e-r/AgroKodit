@@ -17,12 +17,15 @@ def clave_geografica(valor):
     return forms.IntegerField(min_value=1, max_value=9223372036854775807).clean(valor)
 
 
+def _convertir_clave_geografica(modelo, valor):
+    if modelo._meta.pk.get_internal_type() == 'ObjectIdAutoField':
+        return modelo._meta.pk.to_python(valor)
+    return clave_geografica(valor)
+
+
 def obtener_geografico(modelo, clave):
     try:
-        if modelo._meta.pk.get_internal_type() == 'ObjectIdAutoField':
-            clave = modelo._meta.pk.to_python(clave)
-        else:
-            clave = clave_geografica(clave)
+        clave = _convertir_clave_geografica(modelo, clave)
     except ValidationError:
         raise Http404('Identificador de ubicación inválido.')
     return get_object_or_404(modelo, pk=clave)
@@ -31,7 +34,8 @@ def obtener_geografico(modelo, clave):
 class ReferenciaGeograficaField(forms.ModelChoiceField):
     def to_python(self, value):
         if value not in self.empty_values:
-            value = clave_geografica(value.pk if isinstance(value, self.queryset.model) else value)
+            modelo = self.queryset.model
+            value = _convertir_clave_geografica(modelo, value.pk if isinstance(value, modelo) else value)
         return super().to_python(value)
 
 
@@ -89,7 +93,12 @@ def comprobar_eliminacion(objeto):
 def eliminar_geografico(*, usuario, objeto):
     exigir_administrador(usuario)
     comprobar_eliminacion(objeto)
-    conexion = connections[_alias(objeto)]
+    alias = _alias(objeto)
+    conexion = connections[alias]
+    if conexion.vendor == 'mongodb':
+        # El backend oficial compila este borrado directo sin el recolector de cascadas.
+        type(objeto).objects.using(alias).filter(pk=objeto.pk)._raw_delete(alias)
+        return
     tabla = conexion.ops.quote_name(objeto._meta.db_table)
     columna = conexion.ops.quote_name(objeto._meta.pk.column)
     clave = objeto._meta.pk.get_db_prep_value(objeto.pk, conexion)

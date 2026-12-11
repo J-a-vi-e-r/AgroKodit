@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from .models import Predio, Huerto, Trabajador, Cuartel, Cuadrilla, AsignacionJefeCuadrilla
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.contrib.auth.models import User
 from django.contrib import messages
 from django.views.decorators.http import require_POST
@@ -47,11 +47,9 @@ def inicio(request):
 
     if es_administrador(request.user):
         if  request.method == 'POST' and 'actualizar_tarifa' in request.POST:
-            from django import forms
             try:
-                clave = forms.IntegerField(min_value=1, max_value=9223372036854775807).clean(request.POST.get('huerto_id'))
-                huerto_editar = get_object_or_404(Huerto, pk=clave)
-            except ValidationError:
+                huerto_editar = obtener_geografico(Huerto, request.POST.get('huerto_id'))
+            except Http404:
                 messages.error(request, 'Selecciona un huerto válido.')
                 return redirect('inicio')
             formulario = TarifaHuertoForm(request.POST, instance=huerto_editar)
@@ -417,7 +415,7 @@ def _consulta_personal(request, pagina=None):
     from django.http import QueryDict
     consulta = QueryDict(mutable=True)
     for clave in ('estado', 'asignacion', 'q', 'pagina'):
-        if clave in request.GET:
+        if clave in request.GET and (clave != 'q' or es_administrador(request.user)):
             consulta[clave] = request.GET[clave]
     if pagina is not None and ('pagina' in consulta or pagina > 1):
         consulta['pagina'] = str(pagina)
@@ -426,7 +424,7 @@ def _consulta_personal(request, pagina=None):
 
 def _destino_personal(usuario, request=None):
     destino = 'trabajadores' if es_administrador(usuario) else 'recursos_humanos'
-    if request is not None and destino == 'trabajadores':
+    if request is not None:
         consulta = _consulta_personal(request).urlencode()
         return reverse(destino) + ('?' + consulta if consulta else '')
     return destino
@@ -465,13 +463,9 @@ def _render_personal(request, formulario=None, status=200):
         filtrados = [p for p in filtrados if texto in p.usuario.get_full_name().casefold()
                      or (rut and rut in p.pk.replace('-', '').replace('.', '').casefold())]
     cantidad_resultados = len(filtrados)
-    pagina = None
-    if administrador:
-        from django.core.paginator import Paginator
-        pagina = Paginator(filtrados, 25).get_page(request.GET.get('pagina'))
-        visibles = list(pagina.object_list)
-    else:
-        visibles = filtrados
+    from django.core.paginator import Paginator
+    pagina = Paginator(filtrados, 25).get_page(request.GET.get('pagina'))
+    visibles = pagina.object_list
     marcar_fase('relaciones')
     from django.db.models import prefetch_related_objects
     asignaciones_resumen = {p.usuario_id: {'cuadrillas': set(), 'cuarteles': set()} for p in visibles}
@@ -543,16 +537,15 @@ def _render_personal(request, formulario=None, status=200):
     # ModelChoiceIterator respeta la precarga de este queryset. Materializarlo una
     # vez sirve tanto al alta como a las opciones, sin cambiar la validación POST.
     cuarteles_personal = list(alta.fields['cuartel_id'].queryset)
-    consulta = _consulta_personal(request, pagina.number) if pagina is not None else None
-    filtros = consulta.copy() if consulta is not None else None
-    if filtros is not None:
-        filtros.pop('pagina', None)
+    consulta = _consulta_personal(request, pagina.number)
+    filtros = consulta.copy()
+    filtros.pop('pagina', None)
     marcar_fase('respuesta')
     return render(request, 'administracion/trabajadores.html', {
         'pagina_personal': pagina, 'busqueda_personal': busqueda,
         'cantidad_resultados_personal': cantidad_resultados,
-        'consulta_personal': consulta.urlencode() if consulta is not None else '',
-        'consulta_filtros_personal': filtros.urlencode() if filtros is not None else '',
+        'consulta_personal': consulta.urlencode(),
+        'consulta_filtros_personal': filtros.urlencode(),
         'lista_trabajadores': visibles, 'lista_cuarteles': cuarteles_personal, 'lista_predios': Predio.objects.all(),
         'formulario_alta': alta,
         'abrir_alta': formulario is not None, 'filtro_estado': estado, 'cantidad_activos': activos,
