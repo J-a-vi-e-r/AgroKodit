@@ -1,0 +1,79 @@
+.actividad { color: var(--app-texto); padding-bottom: 2rem; }
+.actividad form {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr)) minmax(0,1.35fr) repeat(2,minmax(0,1fr)) auto;
+    align-items: end;
+    gap: .85rem;
+    padding: 1.1rem;
+    margin-bottom: 1rem;
+}
+.actividad label { font-weight: 600; display: block; margin-bottom: .3rem; }
+.actividad :is(input,select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: .45rem;
+    color: var(--app-texto);
+    background: var(--app-superficie);
+    border: 1px solid var(--app-borde);
+    border-radius: var(--agro-radio-control);
+}
+.actividad input::placeholder { color: var(--app-secundario); opacity: 1; }
+.actividad :is(small,header span,nav span) { color: var(--app-secundario); font-size: .92rem; }
+.actividad :is(a,.btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 44px;
+    font-weight: 600;
+}
+.actividad a { color: var(--app-acento); }
+.actividad .errorlist { margin: .3rem 0 0; padding: 0; list-style: none; color: var(--bs-danger-text-emphasis); }
+.actividad :is(a,summary):hover { background: var(--app-suave); }
+.actividad :focus-visible { outline: 3px solid var(--agro-foco); outline-offset: 2px; }
+.historial-actividad { padding: .3rem 1.15rem; }
+.historial-actividad header, .historial-actividad nav {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: .9rem 0;
+}
+.historial-actividad h2 {
+    background: var(--app-suave);
+    color: var(--app-texto);
+    border-radius: var(--agro-radio-control);
+    padding: .65rem .85rem;
+    font-size: .96rem;
+    margin: 0;
+}
+.historial-actividad details { border-bottom: 1px solid var(--app-borde); }
+.historial-actividad summary {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 6rem 1fr minmax(12rem,32%) 1.25rem;
+    gap: .8rem;
+    padding: .85rem;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+.historial-actividad time { font-variant-numeric: tabular-nums; color: var(--app-acento); }
+.historial-actividad small { display: block; }
+.historial-actividad details[open] .bi-chevron-down { transform: rotate(180deg); }
+.detalle-actividad { padding: .5rem .85rem .8rem; overflow-wrap: anywhere; }
+.detalle-actividad p { margin: .25rem 0; }
+.historial-actividad nav { justify-content: center; flex-wrap: wrap; }
+.historial-actividad nav a { border: 1px solid var(--app-borde); border-radius: var(--agro-radio-control); padding: .45rem .7rem; text-decoration: none; }
+@media (max-width: 1199px) {
+    .actividad form { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 767px) {
+    .actividad form { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; padding: .8rem; }
+    .actividad form > :nth-child(3), .actividad form > :last-child { grid-column: 1 / -1; }
+    .historial-actividad { padding-inline: .7rem; }
+    .historial-actividad summary { grid-template-columns: 4.6rem 1fr 1rem; gap: .3rem; padding-inline: .25rem; }
+    .historial-actividad summary > span:last-of-type { grid-area: 2 / 2; font-size: .92rem; }
+    .historial-actividad nav span { order: -1; width: 100%; text-align: center; }
+}

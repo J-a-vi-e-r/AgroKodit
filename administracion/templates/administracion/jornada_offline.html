@@ -2,23 +2,28 @@
     data-publica="{{ offline_publica|yesno:'si,no' }}" data-reportes="{{ reportes_preparados|yesno:'si,no' }}" data-estado="{% url 'offline_estado' %}"
     data-preparar="{% url 'offline_preparar' %}" data-sincronizar="{% url 'offline_sincronizar' %}" data-login="{% url 'login' %}?next={% url 'planillera' %}" data-pantalla="{% url 'offline_pantalla' %}">
     <p id="estadoJornada" class="visually-hidden" role="status" aria-live="polite">Comprobando jornada…</p>
-    <div class="estados-jornada"><span id="conexionVisible" class="estado-jornada">Comprobando conexión</span><span id="preparacionVisible" class="estado-jornada" role="status" aria-live="polite">Preparando modo sin conexión</span></div>
+    <div class="estados-jornada"><span id="conexionVisible" class="estado-jornada">Comprobando conexión</span><span id="preparacionVisible" class="estado-jornada" role="status" aria-live="polite">Comprobando disponibilidad sin conexión</span></div>
     <div class="px-3 pb-2"><button type="button" id="reintentarModoOffline" class="btn btn-sm btn-outline-success w-100" hidden>Reintentar preparación con conexión</button></div>
     <details id="entregasPendientes" class="pendientes-compactos">
         <summary><span><i class="bi bi-cloud-arrow-up me-2" aria-hidden="true"></i>Entregas pendientes</span><span class="contador-pendientes" id="contadorPendientes">0</span></summary>
         <ul id="listaPendientes" class="list-group mt-2"></ul>
         <p id="sinPendientes" class="small text-muted mb-0">No hay entregas por sincronizar.</p>
     </details>
+    {% if administrador_agrokodit and not offline_publica %}
+    <div class="px-3 pb-2">
+        <button class="btn btn-outline-success w-100" type="button" data-bs-toggle="offcanvas" data-bs-target="#menuPlanillera" aria-controls="menuPlanillera">Opciones de jornada</button>
+    </div>
+    {% endif %}
     <div class="offcanvas offcanvas-end" tabindex="-1" id="menuPlanillera" aria-labelledby="tituloOpcionesJornada">
     <div class="offcanvas-header"><h2 class="offcanvas-title h5" id="tituloOpcionesJornada">Opciones de jornada</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar opciones"></button></div>
     <div class="offcanvas-body">
     <details id="opcionesJornada" class="opciones-jornada">
     <summary>Datos y pendientes <span id="revisarOpciones" class="small" hidden>· Revisar</span></summary>
     <div class="contenido-opciones d-flex flex-wrap gap-2">
-        <button class="btn btn-outline-success" type="button" id="sincronizarEntregas">Sincronizar pendientes</button>
-        <button class="btn btn-outline-secondary" type="button" id="respaldarPendientes" aria-describedby="avisoRespaldo">Guardar respaldo</button>
+        <button class="btn btn-outline-success" type="button" id="sincronizarEntregas"><i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Sincronizar pendientes</button>
+        <button class="btn btn-outline-secondary" type="button" id="respaldarPendientes" aria-describedby="avisoRespaldo"><i class="bi bi-download me-1" aria-hidden="true"></i>Guardar respaldo</button>
     </div>
-    <p id="avisoRespaldo" class="small text-muted px-3 mb-2">El respaldo contiene datos de jornada. Consérvalo privado.</p>
+    <p id="avisoRespaldo" class="small text-muted px-3 mb-2">Guarda el respaldo en privado. Las firmas antiguas pueden incluir datos de tarifa.</p>
     <p id="avisoOtrasCuentas" class="small px-3" hidden>Hay entregas de otra cuenta. Inicia esa sesión para recuperarlas.</p>
     <details id="recuperacionJornada" class="contenido-opciones"><summary>Recuperación y ayuda</summary>
     <button class="btn btn-outline-secondary" type="button" id="prepararJornada">Actualizar datos</button>
@@ -34,8 +39,9 @@
     </section>
     </details>
     </details>
-    {% if user.is_authenticated %}<a class="btn btn-outline-success w-100 mt-3" href="{% url 'mi_perfil' %}">Mi perfil</a>{% endif %}
-    {% if user.is_authenticated %}<form action="{% url 'logout' %}" method="post" class="mt-4">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100">Cerrar sesión</button></form>{% endif %}
+    {% if offline_publica %}<button type="button" id="bloquearLocal" class="btn btn-outline-danger w-100 mt-3 py-3"><i class="bi bi-lock me-1" aria-hidden="true"></i> Bloquear sesión</button>{% endif %}
+    {% if user.is_authenticated and not administrador_agrokodit %}<a class="btn btn-outline-success w-100 mt-3" href="{% url 'mi_perfil' %}"><i class="bi bi-person me-1"></i> Mi perfil</a>{% endif %}
+    {% if user.is_authenticated and not administrador_agrokodit %}<form action="{% url 'logout' %}" method="post" class="mt-4">{% csrf_token %}<button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión</button></form>{% endif %}
     </div></div>
     <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090"><div id="avisoJornada" class="toast border-0" role="status" aria-live="polite"><div class="d-flex"><div id="textoAvisoJornada" class="toast-body"></div><button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar aviso"></button></div></div></div>
 </section>

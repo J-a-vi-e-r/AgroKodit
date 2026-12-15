@@ -118,15 +118,6 @@ body.con-navbar-secciones .planillera-tabs { display: none; }
 [data-bs-theme="light"] .form-check-input:focus { border-color:var(--app-acento); box-shadow:0 0 0 .2rem var(--app-foco-halo); }
 [data-bs-theme="light"] .pagination { --bs-pagination-color:var(--app-acento); --bs-pagination-active-bg:var(--app-acento); --bs-pagination-active-border-color:var(--app-acento); --bs-pagination-hover-color:var(--app-acento-hover); --bs-pagination-focus-color:var(--app-acento-hover); --bs-pagination-focus-box-shadow:0 0 0 .2rem var(--app-foco-halo); }
 
-.aviso-uso { margin-block:1rem; }
-.aviso-uso-contenido { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'titulo accion' 'texto accion' 'enlaces accion' 'demo accion' 'error error'; gap:.25rem 1rem; padding:.8rem 1rem; border:1px solid var(--app-borde); border-left:3px solid var(--app-acento); border-radius:.75rem; background:var(--app-superficie); color:var(--app-texto); }
-.aviso-uso #tituloAvisoUso { grid-area:titulo; margin:0; font-size:.9rem; line-height:1.4; font-weight:650; }
-.aviso-uso-texto { grid-area:texto; max-width:80ch; margin:0; font-size:.85rem; line-height:1.5; }
-.aviso-uso-enlaces { grid-area:enlaces; display:flex; flex-wrap:wrap; gap:.2rem 1rem; margin:0; font-size:.8rem; color:var(--app-secundario); }
-.aviso-uso-demo { grid-area:demo; margin:0; font-size:.8rem; color:var(--app-secundario); }
-.aviso-uso form { grid-area:accion; align-self:end; margin:0; }
-.aviso-uso form .btn { min-height:44px; }
-.aviso-uso #errorAvisoUso { grid-area:error; margin:0; font-size:.85rem; }
 .perfil-cuenta { max-width:850px; padding-block:1rem 1.5rem; }
 .perfil-cabecera { margin-bottom:1.4rem; }
 .perfil-cabecera h1 { margin-bottom:.5rem; letter-spacing:-.025em; }
@@ -138,5 +129,3 @@ body.con-navbar-secciones .planillera-tabs { display: none; }
 .perfil-campo p { margin-bottom:0; line-height:1.5; }
 .perfil-cuenta #uso-datos p { max-width:75ch; font-size:.9rem; line-height:1.6; }
 @media (min-width:768px) { .perfil-cuenta .perfil-campos { grid-template-columns:repeat(2,minmax(0,1fr)); } .perfil-campo-ancho { grid-column:1 / -1; } }
-@media (min-width:992px) { body:has(> .tema-escritorio) .aviso-uso { width:calc(100% - 120px); margin-left:0; margin-right:120px; } }
-@media (max-width:575.98px) { .aviso-uso-contenido { grid-template-areas:'titulo accion' 'texto texto' 'enlaces enlaces' 'demo demo' 'error error'; padding:.75rem; } .aviso-uso h2 { align-self:center; } .aviso-uso form { align-self:start; } }

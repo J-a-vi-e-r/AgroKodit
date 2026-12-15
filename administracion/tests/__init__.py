@@ -1,1 +1,3 @@
-"""Pruebas Python de administracion; no reexportar casos para evitar duplicados."""
+import secrets
+
+CLAVE_PRUEBA = secrets.token_urlsafe(32)

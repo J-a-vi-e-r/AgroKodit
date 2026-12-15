@@ -91,6 +91,8 @@ def emitir_invitacion(*, usuario, rut, vigencia=timedelta(hours=24), operacion_u
             if (isinstance(error, IntegrityError) or es_duplicado(error)) and InvitacionTrabajador.objects.filter(pk=clave).exists():
                 raise ValidationError(repetida) from None
             raise
+        from .actividad import registrar
+        registrar(usuario, 'invitaciones', 'emitir', invitacion.pk)
         return invitacion, codigo
     raise ValidationError('No se pudo emitir un código distinto. Intenta nuevamente.')
 

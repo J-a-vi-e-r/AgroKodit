@@ -8,82 +8,104 @@ document.addEventListener('DOMContentLoaded', function () {
     const cancelar = document.getElementById('cancelarLecturaQR');
     const lienzo = document.createElement('canvas');
     const contexto = lienzo.getContext('2d', {willReadFrequently: true});
-    let flujo = null, solicitud = 0, ocupada = false, generacion = 0;
-    let esperandoConfirmacion = false, ultimoQR = null;
-    let reanudarDespues = false, enviando = false;
+    const selector = document.getElementById('id_trabajador');
+    const campo = document.getElementById('buscarTrabajadorTexto');
+    const cantidad = document.getElementById('id_cantidad');
+    const formulario = document.getElementById('formRegistroCosecha');
+    let flujo, cuadroId, limiteCamara, limiteFicha, generacion = 0;
+    let enviando = false, seleccion = null, actividad;
+    const cantidades = new Map();
+
     function parar() {
-        generacion++;
-        if (flujo) flujo.getTracks().forEach(pista => pista.stop());
-        flujo = null; video.srcObject = null; video.hidden = true;
-        detener.hidden = true; iniciar.disabled = false;
-        cancelAnimationFrame(solicitud);
-        esperandoConfirmacion = false; ultimoQR = null;
-        reanudarDespues = false; enviando = false;
-        cancelar.hidden = true; cancelar.disabled = false;
-        ocupada = false;
+        clearTimeout(limiteCamara);
+        cancelAnimationFrame(cuadroId);
+        flujo?.getTracks().forEach(pista => pista.stop());
+        flujo = null;
+        video.srcObject = null;
+        lienzo.width = 0;
+        video.hidden = detener.hidden = true;
+        iniciar.disabled = enviando;
     }
-    function pausarReconocida(desdeCamara) {
-        reanudarDespues = desdeCamara;
-        esperandoConfirmacion = true;
-        cancelAnimationFrame(solicitud);
-        video.pause();
-        if (flujo) flujo.getTracks().forEach(pista => pista.stop());
-        flujo = null; video.srcObject = null; video.hidden = true;
-        detener.hidden = true; iniciar.disabled = true;
+    function descartar(aviso = '', guardarCantidad = true) {
+        if (enviando) return;
+        generacion++;
+        parar();
+        clearTimeout(limiteFicha);
+        if (seleccion && !guardarCantidad) cantidades.delete(seleccion.qr_uuid);
+        if (seleccion && !cantidad.readOnly && guardarCantidad) cantidades.set(seleccion.qr_uuid, cantidad.value);
+        seleccion = null;
+        cancelar.hidden = true;
+        if (selector.value) {
+            selector.value = '';
+            selector.dispatchEvent(new Event('change'));
+        }
+        document.getElementById('id_trabajador_qr').value = '';
+        document.getElementById('botonRegistrarCosecha').disabled = true;
+        document.getElementById('errorRegistroCosecha').hidden = true;
+        mensaje.textContent = aviso;
+    }
+    function revisarFicha() {
+        if (!seleccion || enviando) return;
+        const falta = actividad + 60000 - Date.now();
+        if (falta > 0) limiteFicha = setTimeout(revisarFicha, falta);
+        else if ((cantidad.readOnly || !cantidad.value && !cantidad.validity.badInput) &&
+                 !window.AgroJornada.hayBorrador(seleccion.qr_uuid)) {
+            descartar('Selección retirada por inactividad.');
+        }
+    }
+    function renovar() {
+        if (!seleccion) return;
+        actividad = Date.now();
+        clearTimeout(limiteFicha);
+        limiteFicha = setTimeout(revisarFicha, 60000);
+    }
+    for (const tipo of ['pointerdown', 'keydown', 'input']) formulario.addEventListener(tipo, renovar);
+    function mostrar(datos, camara) {
+        seleccion = datos;
+        cancelar.textContent = camara ? 'Cancelar selección' : 'Cambiar trabajador';
         cancelar.hidden = false;
+        mensaje.textContent = camara ? 'Lectura QR correcta.' : 'Selección manual.';
+        if (datos.tipo_unidad !== 'CAPACHO') cantidad.value = cantidades.get(datos.qr_uuid) || '';
+        document.dispatchEvent(new CustomEvent('trabajador-identificado', {detail: datos}));
+        renovar();
+    }
+    async function consultar(uuid) {
+        if (window.AgroJornada.usarCatalogo()) return window.AgroJornada.identificar(uuid);
+        const respuesta = await fetch(contenedor.dataset.url + '?identificador=' + encodeURIComponent(uuid),
+            {credentials: 'same-origin', cache: 'no-store', headers: {'Accept': 'application/json'}});
+        if (respuesta.redirected) throw new Error('La sesión terminó. Vuelve a iniciar sesión.');
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(respuesta.status === 404 ? window.AgroJornada.sinAsignacion : datos.error);
+        return datos;
     }
     async function identificar(texto) {
-        if (ocupada || esperandoConfirmacion) return;
-        const desdeCamara = Boolean(flujo);
-        if (flujo) { esperandoConfirmacion = true; cancelAnimationFrame(solicitud); }
-        else parar();
-        ocupada = true;
+        parar();
         const intento = generacion;
-        let identificada = false;
-        const selector = document.getElementById('id_trabajador');
-        selector.value = ''; selector.dispatchEvent(new Event('change'));
         try {
             const uuid = texto.trim();
             if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) throw new Error('El QR no contiene un identificador válido.');
-            // Liberar la cámara antes de consultar Django o el catálogo local.
-            pausarReconocida(desdeCamara);
-            mensaje.textContent = 'Identificando trabajador...';
-            if (window.AgroJornada && window.AgroJornada.usarCatalogo()) {
-                const datos = await window.AgroJornada.identificar(uuid);
-                if (intento !== generacion) return;
-                document.dispatchEvent(new CustomEvent('trabajador-identificado', {detail: datos}));
-                identificada = true;
-                mensaje.textContent = datos.nombre + ' identificado con la jornada descargada. Confirma la entrega.';
-                return;
-            }
-            const respuesta = await fetch(contenedor.dataset.url + '?identificador=' + encodeURIComponent(uuid), {credentials: 'same-origin', cache: 'no-store', headers: {'Accept': 'application/json'}});
-            if (respuesta.redirected) throw new Error('La sesión terminó. Vuelve a iniciar sesión.');
-            if (!(respuesta.headers.get('content-type') || '').includes('application/json')) throw new Error('No se pudo identificar. Comprueba tu sesión y conexión.');
-            const datos = await respuesta.json();
-            if (!respuesta.ok) throw new Error(datos.error || 'No tienes permiso para identificar trabajadores.');
-            if (intento !== generacion) return;
-            document.dispatchEvent(new CustomEvent('trabajador-identificado', {detail: datos}));
-            identificada = true;
-            mensaje.textContent = datos.nombre + ' identificado. Revisa la cantidad y confirma la entrega.';
+            mensaje.textContent = 'Identificando…';
+            const datos = await consultar(uuid);
+            if (intento === generacion && !document.hidden) mostrar(datos, true);
         } catch (error) {
-            if (intento !== generacion) return;
-            mensaje.textContent = error instanceof TypeError ? 'Sin conexión. Prepara la jornada antes de usar el QR offline.' : error.message;
-        }
-        finally {
-            // Una consulta cancelada no puede cambiar una lectura posterior.
-            if (intento === generacion) {
-                ocupada = false;
-                if (!identificada) {
-                    esperandoConfirmacion = false;
-                    if (flujo) solicitud = requestAnimationFrame(cuadro);
-                    else {
-                        reanudarDespues = false; ultimoQR = null;
-                        iniciar.disabled = false; cancelar.hidden = true;
-                    }
-                }
-            }
+            if (intento === generacion) descartar(error instanceof TypeError ? 'Comprueba tu conexión y vuelve a identificar.' : error.message);
         }
     }
+    window.AgroJornada.validarFicha = async qr => {
+        const actual = seleccion;
+        if (!actual || actual.qr_uuid !== qr || selector.value !== actual.trabajador ||
+            document.getElementById('id_trabajador_qr').value !== qr || campo.value) return false;
+        try {
+            const nueva = await consultar(qr);
+            if (actual !== seleccion || campo.value || selector.value !== actual.trabajador) return false;
+            if (['qr_uuid','trabajador','cuadrilla_id','cuartel_id','tipo_unidad','aporte','cuartel','huerto','predio']
+                .every(k => nueva[k] === actual[k])) return nueva;
+            descartar('La asignación cambió. Vuelve a identificar.');
+        } catch (error) {
+            if (actual === seleccion) descartar(error instanceof TypeError ? 'Revisa la conexión y vuelve a identificar.' : error.message);
+        }
+        return false;
+    };
     function leer(imagen, ancho, alto) {
         const escala = Math.min(1, 1280 / Math.max(ancho, alto));
         lienzo.width = Math.max(1, Math.round(ancho * escala));
@@ -93,64 +115,65 @@ document.addEventListener('DOMContentLoaded', function () {
         return jsQR(pixeles.data, pixeles.width, pixeles.height);
     }
     function cuadro() {
-        if (!flujo || esperandoConfirmacion || ocupada) return;
+        if (!flujo) return;
         try {
             if (video.readyState >= 2) {
                 const codigo = leer(video, video.videoWidth, video.videoHeight);
-                // El QR debe salir del encuadre antes de volver a identificar el mismo.
-                if (codigo && codigo.data !== ultimoQR) { ultimoQR = codigo.data; identificar(codigo.data); return; }
-                if (!codigo) ultimoQR = null;
+                if (codigo) return identificar(codigo.data);
             }
-            solicitud = requestAnimationFrame(cuadro);
-        } catch (error) { parar(); mensaje.textContent = 'No se pudo leer la cámara. Vuelve a escanear o usa Buscar trabajador.'; }
+            cuadroId = requestAnimationFrame(cuadro);
+        } catch { descartar('No se pudo leer la cámara. Vuelve a escanear o usa la búsqueda.'); }
     }
     async function abrirCamara() {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { mensaje.textContent = 'La cámara no está disponible. Usa Buscar trabajador.'; return; }
+        if (document.hidden || enviando || iniciar.disabled) return;
+        descartar();
+        document.dispatchEvent(new Event('limpiar-busqueda'));
+        const intento = generacion;
         iniciar.disabled = true;
-        const intento = ++generacion;
+        detener.hidden = false;
         try {
             const nuevo = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
             if (intento !== generacion) { nuevo.getTracks().forEach(pista => pista.stop()); return; }
-            flujo = nuevo; video.srcObject = flujo; video.hidden = false; detener.hidden = false;
-            await video.play(); mensaje.textContent = 'Apunta al QR del trabajador.'; cuadro();
-        } catch (error) { parar(); mensaje.textContent = 'No se pudo abrir la cámara. Revisa el permiso o usa Buscar trabajador.'; }
+            flujo = video.srcObject = nuevo;
+            video.hidden = false;
+            await video.play();
+            if (intento !== generacion) return;
+            limiteCamara = setTimeout(() => descartar('Escaneo finalizado por inactividad.'), 30000);
+            mensaje.textContent = 'Apunta al QR del trabajador.';
+            cuadro();
+        } catch {
+            if (intento === generacion) descartar('No se pudo abrir la cámara. Revisa el permiso o usa la búsqueda.');
+        }
+    }
+    function bloquear(valor) {
+        enviando = campo.disabled = cancelar.disabled = iniciar.disabled = valor;
+        document.getElementById('buscarTrabajadorBoton').disabled = valor;
     }
     iniciar.addEventListener('click', abrirCamara);
-    detener.addEventListener('click', parar);
-    function continuarEscaneo() {
-        const reabrir = reanudarDespues && !document.hidden;
-        esperandoConfirmacion = false;
-        reanudarDespues = false; enviando = false;
-        cancelar.hidden = true; cancelar.disabled = false; iniciar.disabled = false;
-        mensaje.textContent = 'Listo para identificar al siguiente trabajador.';
-        if (reabrir) abrirCamara();
-    }
-    document.addEventListener('cosecha-lista-siguiente', continuarEscaneo);
-    document.addEventListener('cosecha-rechazada', function () {
-        enviando = false; cancelar.disabled = false;
-        mensaje.textContent = 'Revisa el aviso. Puedes reintentar esta entrega o cancelar la lectura.';
+    detener.addEventListener('click', () => descartar());
+    cancelar.addEventListener('click', () => { descartar('', false); campo.focus(); });
+    document.addEventListener('descartar-seleccion', () => descartar());
+    document.addEventListener('trabajador-buscado', evento => { if (!enviando) mostrar(evento.detail, false); });
+    document.addEventListener('cosecha-registrando', () => bloquear(true));
+    document.addEventListener('cosecha-rechazada', () => { bloquear(false); renovar(); });
+    document.addEventListener('cosecha-lista-siguiente', () => {
+        bloquear(false);
+        if (seleccion) cantidades.delete(seleccion.qr_uuid);
+        descartar('', false);
     });
-    document.addEventListener('cosecha-registrando', function () {
-        enviando = true; cancelar.disabled = true;
+    selector.addEventListener('change', () => {
+        if (!selector.value && !enviando && seleccion) descartar();
     });
-    cancelar.addEventListener('click', function () {
-        if (enviando) return;
-        generacion++; ocupada = false;
-        // Solo limpiar la lectura sin confirmar; nunca borrar pendientes de IndexedDB.
-        const selector = document.getElementById('id_trabajador');
-        selector.value = ''; selector.dispatchEvent(new Event('change'));
-        document.getElementById('buscarTrabajadorTexto').value = '';
-        document.getElementById('errorRegistroCosecha').hidden = true;
-        esperandoConfirmacion = false; reanudarDespues = false; cancelar.hidden = true;
-        iniciar.disabled = false;
-        abrirCamara();
-    });
-    document.addEventListener('trabajador-buscado', function (evento) {
+    function salir() {
+        generacion++;
         parar();
-        document.dispatchEvent(new CustomEvent('trabajador-identificado', {detail: evento.detail}));
-        pausarReconocida(false);
-        mensaje.textContent = 'Trabajador seleccionado. Confirma la entrega.';
+        if (!seleccion) mensaje.textContent = '';
+    }
+    document.getElementById('entregas-tab')?.addEventListener('hide.bs.tab', salir);
+    document.addEventListener('agro-bloqueo', salir);
+    window.addEventListener('pagehide', salir);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) salir();
+        else { clearTimeout(limiteFicha); revisarFicha(); }
     });
-    window.addEventListener('pagehide', parar);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) parar(); });
 });

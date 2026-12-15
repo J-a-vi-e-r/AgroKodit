@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 import math
 import os
 import uuid
@@ -24,12 +24,12 @@ def intervalo_minimo():
 
 
 def fecha_mongo(fecha):
-    return timezone.make_naive(fecha, timezone.utc) if fecha is not None and timezone.is_aware(fecha) else fecha
+    return timezone.make_naive(fecha, dt_timezone.utc) if fecha is not None and timezone.is_aware(fecha) else fecha
 
 
 def esperar(ultima, ahora, intervalo):
     if ultima is not None and timezone.is_aware(ahora) and timezone.is_naive(ultima):
-        ultima = timezone.make_aware(ultima, timezone.utc)
+        ultima = timezone.make_aware(ultima, dt_timezone.utc)
     segundos = max(1, math.ceil(intervalo - (ahora - ultima).total_seconds())) if ultima else intervalo
     mensaje = 'Espera %(segundos)s ' + ('segundo' if segundos == 1 else 'segundos') + ' antes de registrar otra entrega de este trabajador.'
     raise ValidationError(mensaje,

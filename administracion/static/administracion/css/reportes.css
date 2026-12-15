@@ -1,0 +1,71 @@
+.informes {
+    max-width: 78rem;
+    padding-block: clamp(1rem, 3vw, 2.5rem) 7rem;
+    color: var(--app-texto);
+    --rp-linea: 1px solid var(--agro-superficie-borde);
+}
+.informes [hidden] { display: none; }
+.informes h1 { font-size: clamp(1.8rem, 3vw, 2.25rem); letter-spacing: -.03em; font-weight: 750; margin: .25rem 0; }
+.informes :is(p, small) { color: var(--app-secundario); }
+.informes small { display: block; line-height: 1.4; margin-top: .4rem; }
+.informes :is(small,p):empty { display: none; }
+.rp-columnas { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+.informes .agro-superficie { padding: clamp(.9rem, 2vw, 1.6rem); min-width: 0; }
+.informes fieldset { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: var(--rp-linea); }
+.informes :is(h2,legend) { font-size: 1.15rem; font-weight: 700; margin: 0 0 .8rem; float: none; }
+.informes legend i { margin-right: .35rem; color: var(--app-acento); }
+.rp-campos, .rp-tipos, .informes dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.rp-campos > :only-child { grid-column: 1/-1; }
+.informes label, .informes dt { font-size: .92rem; font-weight: 600; }
+.informes :is(input:not([type=radio]),select) { min-height: 44px; margin-top: .2rem; width: 100%; min-width: 0; }
+.informes :is(.rp-periodos,.rp-acciones) { display: flex; flex-wrap: wrap; gap: .4rem; }
+.informes :is(button,.rp-tipos label) {
+    display: inline-block;
+    min-height: 44px;
+    padding: .55rem .8rem;
+    background: var(--app-superficie);
+    color: var(--app-texto);
+    border: 1px solid var(--agro-accion-secundaria-borde, var(--app-secundario));
+    border-radius: var(--agro-radio-control);
+    font-weight: 600;
+    font-size: .92rem;
+    cursor: pointer;
+}
+.informes .rp-periodos button { font-size: .875rem; padding-inline: .65rem; }
+.informes :is(.principal,button[aria-pressed=true]) { background: var(--app-acento); color: var(--app-contraste); border-color: var(--app-acento); }
+.informes button[aria-pressed=true] { text-decoration: underline; text-underline-offset: .22em; }
+.informes :is(button:enabled:hover,button:enabled:active) { background: var(--app-acento-hover); color: var(--app-contraste); }
+.informes :is(button:disabled,.rp-tipos label:has(:disabled)) { color: var(--agro-deshabilitado-texto); background: var(--agro-deshabilitado-fondo); cursor: default; }
+.informes .rp-tipos label:has(:checked) { box-shadow: inset 0 0 0 2px var(--app-acento); background: var(--app-suave); }
+.informes input[type=radio] { accent-color: var(--app-acento); }
+.informes :focus-visible, .rp-tipos label:has(:focus-visible) { outline: 3px solid var(--agro-foco); outline-offset: 3px; }
+.informes a { color: var(--app-acento); display: inline-flex; gap: .4rem; align-items: center; min-height: 44px; }
+.rp-resultado { overflow-wrap: anywhere; }
+.informes dl { margin-block: 1rem; gap: 0; }
+.informes dl div { padding: .75rem .4rem; border-top: var(--rp-linea); }
+.informes dt { color: var(--app-secundario); }
+.informes dd { font-size: clamp(1.15rem, 2vw, 1.55rem); font-weight: 700; margin: 0; font-variant-numeric: tabular-nums; }
+#espera { text-align: center; padding: 2rem 1rem; }
+#espera i { display:block; font-size: 3rem; color: var(--app-acento); margin-bottom: .75rem; }
+#avisos { font-size: .92rem; }
+.informes dialog { width: min(60rem, 97vw); max-height: 94dvh; border: var(--rp-linea); background: var(--app-superficie); color: var(--app-texto); border-radius: var(--agro-radio-superficie); }
+.informes dialog::backdrop { background: #001b1ac9; }
+.informes dialog div { display: flex; justify-content: space-between; align-items: center; }
+.informes iframe { display: block; width: 100%; height: 65dvh; margin-block: .6rem; }
+.informes dialog p { margin: 0; font-size: .9rem; }
+@media(max-width: 1050px) { .rp-columnas { grid-template-columns: minmax(0,1fr); } }
+@media(max-width: 520px) {
+    .informes .rp-acciones button { flex: 1 1 100%; }
+    .informes .rp-tipos label { padding: .65rem .45rem; }
+    .rp-campos:not(#fechas) { grid-template-columns: minmax(0,1fr); }
+    .informes input[type=date] { padding-inline: .25rem; font-size: .875rem; }
+}
+
+.informes .est-cal { margin: .5rem auto; max-width: 26rem; }
+.informes .est-cal > div:first-child { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.informes .est-semana { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; margin: .65rem 0; }
+.informes .est-semana button { padding: 0; min-width: 0; margin: 1px; }
+.informes .est-cal > div:first-child button { min-width: 44px; font-size: 1.25rem; }
+.rp-periodos button { flex: auto; }
+.informes .rp-tipos label:has(:enabled):hover { border-color: var(--app-acento); }
+.informes .rp-resultado { scroll-margin-block: 5rem; }

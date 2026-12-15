@@ -31,7 +31,7 @@ document.addEventListener("DOMContentLoaded", function() {
             reintentar.hidden = true;
         }
 
-        async function cargar() {
+        async function cargar(seleccion = '') {
             limpiar();
             const valor = principal.value, turno = solicitud;
             const vigente = () => turno === solicitud && principal.value === valor;
@@ -51,6 +51,10 @@ document.addEventListener("DOMContentLoaded", function() {
                 destino.disabled = datos.length === 0;
                 estado.hidden = datos.length > 0;
                 estado.textContent = 'No hay opciones disponibles.';
+                if (seleccion && datos.some(dato => String(dato.id) === seleccion)) {
+                    destino.value = seleccion;
+                    return true;
+                }
                 if (datos.length) contenedor.scrollIntoView({behavior: 'smooth', block: 'nearest'});
             } catch (error) {
                 if (!vigente()) return;
@@ -62,7 +66,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 if (vigente()) destino.setAttribute('aria-busy', 'false');
             }
         }
-        reintentar.addEventListener('click', cargar);
+        reintentar.addEventListener('click', () => cargar());
         return {cargar, limpiar};
     }
 
@@ -72,9 +76,21 @@ document.addEventListener("DOMContentLoaded", function() {
         cuarteles.limpiar();
         huertos.cargar();
     });
-    selectHuerto.addEventListener('change', cuarteles.cargar);
+    selectHuerto.addEventListener('change', () => cuarteles.cargar());
     selectPredio.form.addEventListener('reset', function() {
         huertos.limpiar();
         cuarteles.limpiar();
     });
+
+    if (selectPredio.value) {
+        const predioInicial = selectPredio.value;
+        const huertoInicial = selectHuerto.dataset.seleccion;
+        const cuartelInicial = selectCuartel.value;
+        cuarteles.limpiar();
+        huertos.cargar(huertoInicial).then(restaurado => {
+            if (restaurado && selectPredio.value === predioInicial && selectHuerto.value === huertoInicial) {
+                cuarteles.cargar(cuartelInicial);
+            }
+        });
+    }
 });

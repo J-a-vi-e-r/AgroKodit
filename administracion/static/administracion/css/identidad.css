@@ -1,0 +1,219 @@
+/* Color de marca, foco y estados de botones en la identidad compartida. */
+:is(.administracion-ui, .agro-identidad) {
+    --agro-marca: #819160;
+    --agro-foco: #386747;
+    --agro-foco-rgb: 56, 103, 71;
+    --agro-foco-barra: #d0e6a0;
+    --agro-deshabilitado-fondo: #e8ebdf;
+    --agro-deshabilitado-texto: #52634d;
+    --agro-deshabilitado-borde: #909980;
+}
+
+[data-bs-theme="dark"] :is(.administracion-ui, .agro-identidad) {
+    --agro-marca: #d6e3c6;
+    --agro-foco: #d0e6a0;
+    --agro-foco-rgb: 208, 230, 160;
+    --agro-deshabilitado-fondo: #263a31;
+    --agro-deshabilitado-texto: #b1c2ae;
+    --agro-deshabilitado-borde: #768879;
+}
+
+body.agro-identidad {
+    --app-fondo: #f6f2e7;
+    --app-superficie: #fffdf7;
+    --app-suave: #f0ebdd;
+    --app-borde: #d8d1bf;
+    --app-acento: #244c37;
+    --app-acento-hover: #193b29;
+    --app-secundaria-hover: var(--app-acento-hover);
+    --app-foco: #386747;
+    --app-nav-rgb: 31, 62, 45;
+    --app-nav-seleccion: #e3eddc;
+    --app-nav-texto-seleccion: #203c2c;
+    --agro-radio-superficie: .85rem;
+    --agro-radio-control: .55rem;
+    --agro-fondo-imagen: none;
+    --agro-superficie-imagen: none;
+    --agro-superficie-borde: var(--app-borde);
+    --agro-superficie-reflejo: var(--bs-box-shadow-sm);
+    --agro-foco-halo: rgba(var(--agro-foco-rgb), .15);
+}
+
+html[data-bs-theme] body.agro-identidad {
+    background-image: var(--agro-fondo-imagen);
+}
+
+[data-bs-theme="dark"] body.agro-identidad {
+    --app-fondo: #102b2a;
+    --app-superficie: #142f2d;
+    --app-suave: #17332f;
+    --app-texto: #f1f5eb;
+    --app-secundario: #c2cfc0;
+    --app-borde: #47625b;
+    --app-acento: #d6e3c6;
+    --app-acento-hover: #ebf2e1;
+    --app-contraste: #17261b;
+    --app-foco: #d6e3c6;
+    --app-nav-rgb: 12, 31, 29;
+    --app-nav-seleccion: #23413b;
+    --app-nav-texto-seleccion: var(--app-texto);
+    --agro-indicador-activo: #c7ee65;
+    --agro-fondo-imagen: radial-gradient(ellipse 95% 115% at 28% 0%,
+        #24524d 0%, #193c38 47%, transparent 95%);
+    --agro-superficie-imagen: linear-gradient(to bottom, #28504a, #1c3d38 32%, var(--app-superficie));
+    --agro-superficie-borde: #71958a;
+    --agro-superficie-reflejo: inset 0 1px #c5ebd624;
+    --agro-superficie-borde-hover: #93b8aa;
+    --agro-superficie-reflejo-hover: inset 0 1px #c5ebd650;
+    --agro-accion-secundaria-borde: #849684;
+    --agro-accion-secundaria-hover: #35483a;
+    --agro-accion-secundaria-borde-hover: #a4b4a1;
+}
+
+:is(.agro-identidad .agro-boton, .administracion-ui #formAvisoUso .btn) {
+    --bs-btn-disabled-bg: var(--agro-deshabilitado-fondo);
+    --bs-btn-disabled-color: var(--agro-deshabilitado-texto);
+    --bs-btn-disabled-border-color: var(--agro-deshabilitado-borde);
+    --bs-btn-disabled-opacity: 1;
+    --bs-btn-focus-shadow-rgb: var(--agro-foco-rgb);
+    transition: none;
+}
+
+[data-bs-theme="dark"] .administracion-ui #formAvisoUso .btn {
+    --bs-btn-hover-bg: var(--app-acento);
+    --bs-btn-hover-border-color: var(--app-acento);
+    --bs-btn-hover-color: var(--app-contraste);
+    --bs-btn-active-bg: var(--app-acento-hover);
+    --bs-btn-active-border-color: var(--app-acento-hover);
+    --bs-btn-active-color: var(--app-contraste);
+}
+
+:is(.agro-identidad .agro-boton, .administracion-ui #formAvisoUso .btn, .administracion-ui .tema-escritorio .tema-toggle):focus-visible {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 3px;
+}
+
+/* Superficies, controles y patrones de seccion. */
+.agro-identidad :is(.agro-superficie, .agro-vacio) {
+    border: 1px solid var(--app-borde);
+    border-radius: var(--agro-radio-superficie);
+    background: var(--app-superficie);
+}
+
+.agro-identidad .agro-superficie {
+    background-image: var(--agro-superficie-imagen);
+    border-top-color: var(--agro-superficie-borde);
+    box-shadow: var(--agro-superficie-reflejo);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    [data-bs-theme="dark"] .agro-identidad .agro-superficie-interactiva {
+        transition: border-top-color .18s ease, box-shadow .18s ease;
+    }
+
+    [data-bs-theme="dark"] .agro-identidad .agro-superficie-interactiva:hover {
+        border-top-color: var(--agro-superficie-borde-hover);
+        box-shadow: var(--agro-superficie-reflejo-hover);
+    }
+}
+
+.agro-identidad .agro-formulario :is(.form-control, .form-select) {
+    min-height: 44px;
+    padding-block: .6rem;
+    border-radius: var(--agro-radio-control);
+}
+
+.agro-identidad .agro-formulario :is(.form-control, .form-select):focus-visible {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 .2rem var(--agro-foco-halo);
+}
+
+.agro-identidad .agro-formulario .agro-boton {
+    min-height: 44px;
+    border-radius: var(--agro-radio-control);
+}
+
+.agro-identidad .agro-modal-cabecera {
+    background-color: rgb(var(--app-nav-rgb));
+    color: var(--app-nav-texto);
+}
+
+.agro-identidad .agro-modal-cabecera :focus-visible {
+    outline-color: var(--agro-foco-barra);
+}
+
+.agro-identidad .alert {
+    --bs-alert-border-radius: var(--agro-radio-superficie);
+}
+
+[data-bs-theme="dark"] .agro-identidad .agro-boton-secundario {
+    --bs-btn-color: var(--app-acento);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: var(--agro-accion-secundaria-borde);
+    --bs-btn-hover-bg: var(--agro-accion-secundaria-hover);
+    --bs-btn-hover-color: var(--app-texto);
+    --bs-btn-hover-border-color: var(--agro-accion-secundaria-borde-hover);
+    --bs-btn-active-bg: var(--agro-accion-secundaria-hover);
+    --bs-btn-active-color: var(--app-texto);
+    --bs-btn-active-border-color: var(--agro-accion-secundaria-borde-hover);
+}
+
+[data-bs-theme="dark"] .agro-identidad .sidebar-animada {
+    --barra-acento: var(--agro-indicador-activo);
+}
+
+[data-bs-theme="dark"] .agro-identidad .navegacion-movil .nav-link[aria-current="page"] {
+    box-shadow: inset 3px 0 var(--agro-indicador-activo);
+}
+
+.agro-identidad .sidebar-animada {
+    --barra-fondo: rgb(var(--app-nav-rgb));
+    --barra-seleccion: var(--app-nav-seleccion);
+    --barra-texto-seleccion: var(--app-nav-texto-seleccion);
+}
+
+.agro-identidad .sidebar-animada .nav-item-animado.activo {
+    background-color: var(--barra-seleccion);
+    border-radius: 8px;
+}
+
+.agro-identidad .sidebar-animada .nav-item-animado.activo .nav-icono {
+    background-color: transparent;
+    color: var(--barra-texto-seleccion);
+}
+
+.agro-identidad .navegacion-movil .nav-link {
+    color: var(--app-nav-texto);
+    border-radius: .5rem;
+    padding-inline: .75rem;
+}
+
+.agro-identidad .navegacion-movil .nav-link:hover {
+    background-color: var(--app-nav-hover);
+}
+
+.agro-identidad .navegacion-movil .nav-link[aria-current="page"] {
+    background-color: var(--app-nav-seleccion);
+    color: var(--app-nav-texto-seleccion);
+    font-weight: 700;
+}
+
+.agro-identidad .agro-cabecera {
+    border-bottom: 1px solid var(--app-borde);
+    margin-bottom: 1.25rem;
+    padding-bottom: .9rem;
+}
+
+.agro-cabecera h1 {
+    font-size: clamp(1.65rem, 3vw, 2.35rem);
+    font-weight: 750;
+    letter-spacing: -.035em;
+    margin-bottom: .3rem;
+}
+
+.agro-identidad .agro-cabecera p {
+    color: var(--app-secundario);
+    margin: 0;
+}
+

@@ -1,15 +1,15 @@
-// AgroKODIT PWA v36: invalidación de sesión entre pestañas y conservación al cambiar de cuenta.
-const CACHE_PUBLICA = 'agrokodit-publica-v36';
+// AgroKODIT PWA v41: invalidación de sesión entre pestañas y conservación al cambiar de cuenta.
+const CACHE_PUBLICA = 'agrokodit-publica-v41';
 const BASE = new URL(self.registration.scope);
 const publica = new URL('pwa/entregas/', BASE).href;
 const publicaQR = new URL('pwa/mi-qr/', BASE).href;
 const preferencia = new URL('pwa/preferencia-publica/', BASE).href;
 const recursos = [
-    'css/estilos.css', 'css/movil.css', 'css/planillera.css', 'css/tema.css', 'css/perfiles.css', 'js/tema.js', 'js/navegacion.js', 'js/planillera.js', 'js/lector_qr.js', 'js/formato_rut.js',
-    'js/envios_creacion.js', 'js/cuadrillas.js', 'js/jornada_offline.js', 'js/reportes_jornada.js', 'js/sesion.js',
+    'css/identidad.css', 'css/estilos.css', 'css/movil.css', 'css/planillera.css', 'css/tema.css', 'css/perfiles.css', 'js/tema.js', 'js/navegacion.js', 'js/planillera.js', 'js/lector_qr.js', 'js/formato_rut.js',
+    'js/envios_creacion.js', 'js/cuadrillas.js', 'js/jornada_offline.js', 'js/reportes_jornada.js', 'js/sesion.js', 'js/plazo.js',
     'js/interfaz_movil.js', 'js/mi_qr.js', 'vendor/jsQR.js', 'pwa/registro.js',
 ].map(ruta => new URL('static/administracion/' + ruta +
-    (['js/envios_creacion.js','js/cuadrillas.js'].includes(ruta) ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-5' : ruta === 'js/jornada_offline.js' ? '?v=sesion-2' : ruta === 'js/mi_qr.js' ? '?v=sesion-1' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ruta === 'css/planillera.css' ? '?v=controles-neutros-2' : ['js/planillera.js', 'js/reportes_jornada.js'].includes(ruta) ? '?v=reportes-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-3' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ruta === 'js/lector_qr.js' ? '?v=camara-1' : ['css/tema.css','css/estilos.css','css/movil.css'].includes(ruta) ? '?v=tema-neutro-2' : ruta === 'js/navegacion.js' ? '?v=secciones-3' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
+    (['js/jornada_offline.js','js/plazo.js','js/lector_qr.js'].includes(ruta) ? '?v=r2' : ['js/planillera.js','js/reportes_jornada.js','css/planillera.css','js/lector_qr.js'].includes(ruta) ? '?v=r11' : ruta === 'css/identidad.css' ? '?v=identidad-1' : ruta === 'js/cuadrillas.js' ? '?v=campo-1' : ruta === 'js/envios_creacion.js' ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-6' : ruta === 'js/mi_qr.js' ? '?v=qr-r2' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-3' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ['css/tema.css','css/estilos.css','css/movil.css'].includes(ruta) ? '?v=tema-neutro-2' : ruta === 'js/navegacion.js' ? '?v=campo-1' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
 recursos.push(publica,
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js',
@@ -63,7 +63,7 @@ function preparar(lista) {
     return tarea;
 }
 
-async function respaldoPublico(url) {
+async function respaldoPublico(url, sinRespuesta = false) {
     const propio = url.pathname === new URL('mi-qr/', BASE).pathname;
     const planillera = url.pathname === new URL('planillera/', BASE).pathname;
     let orden = propio ? [[publicaQR, recursosQR]] : [[publica, recursos]];
@@ -75,7 +75,10 @@ async function respaldoPublico(url) {
     for (const [pantalla, lista] of orden) {
         if (await verificar(lista)) return caches.match(pantalla, {cacheName: CACHE_PUBLICA});
     }
-    return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgroKODIT</title><body><h1>AgroKODIT</h1><p>El modo sin conexión aún no está preparado en este dispositivo. Conéctate y entra a Planillera hasta ver «Listo para trabajar sin conexión».</p><p>Los registros pendientes se conservan. No borres el almacenamiento.</p><a href="' + BASE.pathname + '">Reintentar</a></body></html>', {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
+    const mensaje = sinRespuesta
+        ? 'No pudimos conectar con AgroKODIT. El modo sin conexión aún no está preparado en este dispositivo.'
+        : 'AgroKODIT no está disponible en este momento.';
+    return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgroKODIT</title><body><h1>AgroKODIT</h1><p>' + mensaje + '</p><p>Los registros pendientes se conservan. No borres el almacenamiento.</p><a href="' + BASE.pathname + '">Reintentar</a></body></html>', {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
 }
 
 self.addEventListener('activate', evento => { evento.waitUntil(self.clients.claim()); });
@@ -87,18 +90,19 @@ self.addEventListener('fetch', evento => {
     } else if (evento.request.mode === 'navigate' && url.origin === BASE.origin) {
         const arranque = [BASE.pathname, new URL('planillera/', BASE).pathname, new URL('mi-qr/', BASE).pathname].includes(url.pathname);
         evento.respondWith((async () => {
+            let respuesta;
             try {
-                const respuesta = await fetch(evento.request, {cache: 'no-store'});
-                if (arranque && respuesta.status >= 500) return respaldoPublico(url);
-                if (arranque && respuesta.ok && (respuesta.headers.get('Content-Type') || '').includes('text/html')) {
-                    const texto = await respuesta.clone().text();
-                    if (!texto.includes('id="contenidoAplicacion"') && !texto.includes('id="formLogin"')) return respaldoPublico(url);
-                }
-                return respuesta;
+                respuesta = await fetch(evento.request, {cache: 'no-store'});
             } catch (error) {
                 if (!arranque) throw error;
-                return respaldoPublico(url);
+                return respaldoPublico(url, true);
             }
+            if (arranque && respuesta.status >= 500) return respaldoPublico(url);
+            if (arranque && respuesta.ok && (respuesta.headers.get('Content-Type') || '').includes('text/html')) {
+                const texto = await respuesta.clone().text().catch(() => '');
+                if (!texto.includes('id="contenidoAplicacion"') && !texto.includes('id="formLogin"')) return respaldoPublico(url);
+            }
+            return respuesta;
         })());
     }
     // Ninguna respuesta de API, sesión, CSRF o página privada entra al caché.

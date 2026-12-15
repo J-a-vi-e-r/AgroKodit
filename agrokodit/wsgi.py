@@ -1,16 +1,8 @@
-"""
-WSGI config for agrokodit project.
-
-It exposes the WSGI callable as a module-level variable named ``application``.
-
-For more information on this file, see
-https://docs.djangoproject.com/en/3.2/howto/deployment/wsgi/
-"""
-
+"""Entrada WSGI de AgroKODIT."""
 import os
 
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'agrokodit.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'agrokodit.settings_produccion')
 
 application = get_wsgi_application()

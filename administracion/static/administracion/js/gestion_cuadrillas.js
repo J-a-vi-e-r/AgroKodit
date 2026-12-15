@@ -31,19 +31,90 @@ function iniciarGestionCuadrillas() {
             referencias.add(ayuda.id);
             campo.setAttribute('aria-describedby', [...referencias].join(' '));
         });
+        const buscar = formulario.querySelector('.buscar-integrante');
+        const solo = formulario.querySelector('.solo-equipo input');
+        const lista = formulario.querySelector('.lista-candidatos');
+        const [totalMarcados, totalDisponibles, coincidencias] = formulario.querySelector('.conteo-equipo').querySelectorAll('strong');
+        const mensaje = formulario.querySelector('.sinCandidatosCuadrilla');
+        const marcar = formulario.querySelector('.marcar-visibles');
+        const limpiar = formulario.querySelector('.limpiar-equipo');
+        const normalizar = texto => texto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+        const ordenar = new Intl.Collator('es', {sensitivity: 'base'});
+        const filas = Array.from(formulario.querySelectorAll('.candidatoCuadrilla'), fila => {
+            const casilla = fila.querySelector('input');
+            const nombre = fila.querySelector('strong').textContent;
+            return {fila, casilla, nombre, clave: normalizar(nombre), rut: casilla.value.toLowerCase().replace(/[.-]/g, '')};
+        });
+        filas.sort((a, b) => ordenar.compare(a.nombre, b.nombre) || a.rut.localeCompare(b.rut));
+        for (const {fila} of filas) lista.append(fila);
+
         function filtrar() {
-            let visibles = 0;
-            formulario.querySelectorAll('.candidatoCuadrilla').forEach(fila => {
-                const disponible = Boolean(cuartel.value && fila.dataset.cuartel === cuartel.value);
-                const casilla = fila.querySelector('input');
-                fila.hidden = !disponible;
-                casilla.disabled = !disponible;
-                if (!disponible) casilla.checked = false;
-                if (disponible) visibles++;
-            });
-            formulario.querySelector('.sinCandidatosCuadrilla').hidden = visibles > 0;
+            const texto = normalizar(buscar.value);
+            const rut = texto.replace(/[.\s-]/g, '');
+            let disponibles = 0, seleccionados = 0, visibles = 0, porMarcar = 0;
+            for (const {fila, casilla, clave, rut: id} of filas) {
+                // La búsqueda oculta filas, pero solo el cuartel determina qué casillas se envían.
+                const coincide = clave.includes(texto) || (rut && id.includes(rut));
+                const visible = !casilla.disabled && coincide && (!solo.checked || casilla.checked);
+                if (!visible && document.activeElement === casilla) solo.focus();
+                fila.hidden = !visible;
+                if (casilla.disabled) continue;
+                disponibles++;
+                if (casilla.checked) seleccionados++;
+                if (visible) visibles++;
+                if (visible && !casilla.checked) porMarcar++;
+            }
+            totalMarcados.textContent = seleccionados;
+            totalDisponibles.textContent = disponibles;
+            coincidencias.textContent = visibles;
+            coincidencias.parentElement.hidden = !texto && !solo.checked;
+            // No perder el foco del modal al deshabilitar la acción recién usada.
+            if ((!porMarcar && document.activeElement === marcar)
+                || (!seleccionados && document.activeElement === limpiar)) solo.focus();
+            marcar.disabled = !porMarcar;
+            limpiar.disabled = !seleccionados;
+            mensaje.hidden = visibles > 0;
+            if (!visibles) {
+                mensaje.textContent = !cuartel.value ? 'Selecciona un cuartel.'
+                    : !disponibles ? 'No hay trabajadores disponibles para este cuartel.'
+                    : solo.checked && !seleccionados ? 'No hay trabajadores seleccionados.'
+                    : 'No hay coincidencias con estos filtros.';
+            }
+        }
+        let anterior = cuartel.value;
+        function aplicarCuartel() {
+            if (anterior !== cuartel.value && filas.some(({casilla}) => casilla.checked)
+                && !window.confirm('Cambiar de cuartel quitará toda la selección actual. ¿Continuar?')) {
+                cuartel.value = anterior;
+                return;
+            }
+            anterior = cuartel.value;
+            for (const {fila, casilla} of filas) {
+                casilla.disabled = !anterior || fila.dataset.cuartel !== anterior;
+                if (casilla.disabled) casilla.checked = false;
+            }
+            buscar.value = '';
+            solo.checked = false;
+            filtrar();
             validarModalidad();
         }
+        buscar.addEventListener('input', filtrar);
+        buscar.addEventListener('keydown', evento => {
+            if (evento.key === 'Enter') evento.preventDefault();
+        });
+        solo.addEventListener('change', filtrar);
+        lista.addEventListener('change', filtrar);
+        marcar.addEventListener('click', () => {
+            for (const {fila, casilla} of filas) {
+                if (!fila.hidden && !casilla.disabled) casilla.checked = true;
+            }
+            filtrar();
+        });
+        limpiar.addEventListener('click', () => {
+            for (const {casilla} of filas) casilla.checked = false;
+            solo.checked = false;
+            filtrar();
+        });
         function validarModalidad() {
             formulario.querySelectorAll('[data-ayuda-pago]').forEach(ayuda => {
                 ayuda.hidden = ayuda.dataset.ayudaPago !== modalidad.value;
@@ -53,9 +124,9 @@ function iniciarGestionCuadrillas() {
             aviso.hidden = !incompatible;
             modalidad.setCustomValidity(incompatible ? aviso.textContent : '');
         }
-        cuartel.addEventListener('change', filtrar);
+        cuartel.addEventListener('change', aplicarCuartel);
         modalidad.addEventListener('change', validarModalidad);
-        filtrar();
+        aplicarCuartel();
     }
     document.querySelectorAll('.gestionCuadrilla').forEach(prepararFormulario);
 
@@ -113,7 +184,7 @@ function iniciarGestionCuadrillas() {
             if (respuesta.status === 400) {
                 cuerpo.innerHTML = await respuesta.text();
                 prepararFormulario(cuerpo.querySelector('#formEditarCuadrilla'));
-                cuerpo.querySelector('[role="alert"]')?.scrollIntoView({block: 'nearest'});
+                cuerpo.querySelector('[role="alert"]:not([hidden])')?.scrollIntoView({block: 'nearest'});
                 return;
             }
             if (!respuesta.ok) throw new Error('No se pudo confirmar el cambio. Revisa la cuadrilla antes de reintentar.');
@@ -144,7 +215,11 @@ function iniciarGestionCuadrillas() {
             (tarjeta?.querySelector('.editar-cuadrilla') || botonOrigen).focus();
         }
     });
+    const crear = document.getElementById('modalCrearCuadrilla');
     if (modal.dataset.abrir) abrirVentana();
+    else if (crear?.dataset?.abrir && window.bootstrap?.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(crear).show();
+    }
 }
 // Funciona también si el archivo se carga después de DOMContentLoaded.
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarGestionCuadrillas);

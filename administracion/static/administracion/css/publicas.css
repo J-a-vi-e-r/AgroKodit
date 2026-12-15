@@ -1,0 +1,64 @@
+/* Acceso, invitaciones y política. La paleta y el foco vienen de identidad.css. */
+.publica {
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    padding: clamp(.75rem, 3vw, 2rem);
+}
+
+.publica main {
+    width: min(100%, 36rem);
+    min-width: 0;
+    padding: clamp(1.1rem, 4vw, 2rem);
+    overflow-wrap: anywhere;
+}
+
+.publica .acceso { max-width: 27rem; padding-bottom: .75rem; }
+.publica .politica { width: min(100%, 46rem); }
+.publica h1 { font-size: clamp(1.55rem, 4vw, 1.9rem); font-weight: 700; letter-spacing: -.025em; }
+.publica .form-label { font-weight: 600; margin-bottom: .35rem; }
+.publica .input-group .form-control:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.publica #mostrarPassword { min-width: 46px; border-color: var(--app-control-borde); }
+.acceso > .small, .registro-acceso .small, .politica section p { color: var(--app-secundario); }
+
+.marca-publica, .enlace-publico {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 44px;
+    color: var(--app-acento);
+    text-decoration: none;
+}
+.marca-publica { gap: .4rem; font-size: 1.35rem; font-weight: 750; letter-spacing: -.035em; }
+.marca-publica i { color: var(--agro-marca); }
+.enlace-publico { background: none; border: 0; font-size: .9rem; font-weight: 600; }
+.enlace-publico:hover { text-decoration: underline; }
+.publica :is(.enlace-publico, .marca-publica, .tema-toggle, #mostrarPassword):focus-visible {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 2px;
+}
+.registro-acceso {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-top: .35rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--app-borde);
+}
+.registro-acceso a { flex-shrink: 0; }
+.politica section {
+    border-top: 1px solid var(--app-borde);
+    margin-top: 1.3rem;
+    padding-top: 1.3rem;
+}
+.politica h2 { display: flex; align-items: baseline; gap: .65rem; font-size: 1.12rem; font-weight: 650; }
+.politica h2 i { color: var(--app-acento); }
+.politica section p { line-height: 1.6; margin: .6rem 0 0; }
+.nota-publica {
+    background: var(--app-suave);
+    border-inline-start: .2rem solid var(--app-acento);
+    border-radius: var(--agro-radio-control);
+    padding: .8rem 1rem;
+}
+.publica .registro-cerrado { max-width: 29rem; }

@@ -1,5 +1,7 @@
 // Solo conserva el UUID propio durante un plazo limitado; nunca una sesión o contraseña.
 document.addEventListener('DOMContentLoaded', async () => {
+    if (document.querySelector('[data-publica="si"]') && !window.PlazoAgro?.vigente()) return;
+    if (window.PlazoAgro && !PlazoAgro.vigente()) return;
     if (window.__agroMiQRIniciada) return;
     window.__agroMiQRIniciada = true;
     const clave = 'agrokodit-mi-qr-v1';
@@ -8,7 +10,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const leer = () => {
         try {
             const dato = JSON.parse(localStorage.getItem(clave));
-            if (dato && /^[0-9a-f-]{36}$/i.test(dato.qr) && Date.parse(dato.hasta) > Date.now()) return dato;
+            if (dato && dato.marca === window.PlazoAgro?.marca && /^[0-9a-f-]{36}$/i.test(dato.qr) && Date.parse(dato.hasta) > Date.now()) return dato;
         } catch (error) {}
         borrar(); return null;
     };
@@ -84,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             estado.textContent = 'QR propio verificado. Preparando disponibilidad local…';
             await prepararPantalla();
             if (cancelada) return;
-            localStorage.setItem(clave, JSON.stringify({qr: dato.qr, hasta: dato.hasta}));
+            localStorage.setItem(clave, JSON.stringify({marca: window.PlazoAgro?.marca, qr: dato.qr, hasta: dato.hasta}));
             local();
         }
     } catch (error) {

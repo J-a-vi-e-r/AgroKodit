@@ -4,5 +4,6 @@
     <div class="qr-codigo"><div id="miCodigoQR" role="img" aria-label="Mi identificador QR permanente" style="width:100%;max-width:320px;aspect-ratio:1;margin:auto;background:white"></div></div>
     <div class="qr-ayuda"><p class="small mb-2">Muestra este código a la planillera para identificarte.</p>
     <p id="estadoMiQR" class="small text-muted" role="status" aria-live="polite">Comprobando mi QR…</p></div>
+    {% if offline_qr %}<button type="button" id="bloquearLocal" class="btn btn-outline-danger py-3">Bloquear sesión</button>{% endif %}
 </section>
 <script src="{% static 'administracion/vendor/qrcode.js' %}"></script>

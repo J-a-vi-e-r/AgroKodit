@@ -1,0 +1,7 @@
+{% extends 'administracion/base.html' %}
+
+{% block clase_body %}agro-identidad geografia-admin{% endblock %}
+
+{% block confirmacion_eliminacion %}
+    {% include 'administracion/confirmacion_eliminacion.html' with geografica=True %}
+{% endblock %}

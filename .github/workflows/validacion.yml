@@ -1,0 +1,84 @@
+name: Validación de AgroKODIT en Linux
+'on':
+  push:
+    branches: [validacion/linux]
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      AGROKODIT_LOCAL_PORT: '27162'
+      RENDER_EXTERNAL_HOSTNAME: prueba.onrender.com
+      PORT: '8010'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+      - name: Construir y probar con réplica temporal
+        shell: bash
+        run: |
+          set -euo pipefail
+          servidor=''
+          limpiar() {
+            if [[ -n "$servidor" ]]; then
+              kill "$servidor" 2>/dev/null || true
+              wait "$servidor" 2>/dev/null || true
+            fi
+            if [[ -n "${mongo:-}" ]]; then docker rm -fv "$mongo"; fi
+          }
+          trap limpiar EXIT
+          export AGROKODIT_LOCAL_SECRET_KEY="$(openssl rand -hex 48)"
+          export AGROKODIT_HTTPS_SECRET_KEY="$(openssl rand -hex 48)"
+          export AGROKODIT_HTTPS_HOST="$RENDER_EXTERNAL_HOSTNAME"
+          export AGROKODIT_HTTPS_ATLAS_HOST=prueba.invalid.mongodb.net
+          export AGROKODIT_HTTPS_DB_NAME=agrokodit_https_ensayo
+          export AGROKODIT_HTTPS_MONGODB_URI="mongodb+srv://$(openssl rand -hex 8):$(openssl rand -hex 20)@$AGROKODIT_HTTPS_ATLAS_HOST/"
+          for opcion in ASISTENCIA ESTADISTICAS TRAZABILIDAD REPORTES PDF PANEL_REPORTES ACTIVIDAD OBSERVACIONES INVITACIONES; do
+            export "AGROKODIT_HTTPS_$opcion=1"
+          done
+          bash build_render.sh
+          python -m pip install -r requirements-pruebas.txt
+          python -m pip check
+          mongo=$(docker run -d -p 127.0.0.1:27162:27162 mongo:8.0 --replSet agrolocal --bind_ip_all --port 27162)
+          shell_mongo() {
+            docker exec "$mongo" mongosh --quiet --port 27162 --eval "$1"
+          }
+          for i in {1..30}; do
+            if shell_mongo 'db.adminCommand({ping:1})' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          shell_mongo 'rs.initiate({_id:"agrolocal",members:[{_id:0,host:"localhost:27162"}]})'
+          for i in {1..60}; do
+            if shell_mongo 'const estado = db.hello(); if (estado.setName !== "agrolocal" || !estado.isWritablePrimary) quit(1)'; then
+              break
+            fi
+            if [[ "$i" == 60 ]]; then echo 'La réplica no eligió primario' >&2; exit 1; fi
+            sleep 1
+          done
+          shell_mongo 'print("MongoDB " + db.version() + " / " + db.hello().setName)'
+          python --version
+          node --version
+          python manage.py check
+          python manage.py migrate --noinput
+          python manage.py migrate --check
+          python manage.py makemigrations --check --dry-run
+          python manage.py test administracion.tests pruebas --noinput
+          node pruebas/recursos.cjs
+          find administracion/static -name '*.js' -print0 | xargs -0 -n1 node --check
+          python -m gunicorn --env DJANGO_SETTINGS_MODULE=pruebas.settings_http agrokodit.wsgi:application --bind "127.0.0.1:$PORT" --workers 1 &
+          servidor=$!
+          get() {
+            curl -fsS --write-out '%{stderr}HTTP %{response_code} %{url_effective}\n' --retry 8 --retry-connrefused --max-time 12 -H "Host: $AGROKODIT_HTTPS_HOST" -H "X-Forwarded-Proto: https" "$@"
+          }
+          url="http://127.0.0.1:$PORT"
+          get "$url/accounts/login/" | grep 'csrfmiddlewaretoken' >/dev/null
+          get "$url/manifest.webmanifest" | python -c 'import json,sys; assert json.load(sys.stdin)["name"]=="AgroKODIT"'
+          get "$url/service-worker.js" | grep 'CACHE_PUBLICA' >/dev/null
+          get --compressed -D - -o /dev/null "$url/static/administracion/css/tema.css" | grep -i 'content-encoding: gzip'

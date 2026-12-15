@@ -1,0 +1,74 @@
+{% extends 'administracion/base.html' %}
+{% load static %}
+{% block titulo %}Reportes · AgroKODIT{% endblock %}
+{% block clase_body %}agro-identidad{% endblock %}
+{% block estilos_pagina %}
+{% if not admin %}<link rel="stylesheet" href="{% static 'administracion/css/identidad.css' %}">{% endif %}
+<link rel="stylesheet" href="{% static 'administracion/css/reportes.css' %}">
+<script defer src="{% static 'administracion/js/calendario_operativo.js' %}"></script>
+<script defer src="{% static 'administracion/js/panel_reportes.js' %}?v=agenda"></script>
+{% endblock %}
+{% block contenido %}
+<main class="informes container" data-hoy="{{ hoy|date:'Y-m-d' }}" data-admin="{{ admin|yesno:'si,no' }}"
+      data-consulta="{% url 'resultados_reportes' %}" data-pdf="{% url 'documento_pdf' %}">
+  {% if not admin %}<a id="regreso" href="{% if jefe %}{% url 'jefe_cuadrilla' %}{% elif planilla %}{% url 'planillera' %}{% else %}{% url 'historial_temporero' %}{% endif %}"><i class="bi bi-arrow-left"></i> Volver a {% if jefe %}Mis cuadrillas{% elif planilla %}Registro rápido{% else %}Mi actividad{% endif %}</a>{% endif %}
+  <header><h1>{% if personal %}Mi reporte{% else %}Reportes{% endif %}</h1>
+  <p>{% if planilla %}Solo se incluyen tus operaciones confirmadas. Sincroniza los pendientes antes de consultar.{% elif personal %}Consulta tu producción, asistencia y ganancias.{% elif jefe %}Revisa la asistencia y producción de tus cuadrillas.{% else %}Consulta los resultados de la cosecha y prepara un informe en PDF.{% endif %} Se necesita conexión.</p></header>
+  <div class="rp-columnas">
+    <form id="consulta" class="agro-superficie" novalidate>
+      {% if not personal %}
+      <fieldset><legend><i class="bi bi-geo-alt"></i> Alcance</legend>
+        <div class="rp-campos">
+        {% for nombre in opciones %}
+        <div><label for="{{ nombre }}">{{ nombre|capfirst }}</label>
+          <input type="search" class="form-control mb-1" hidden autocomplete="off" aria-label="Buscar {{ nombre }}" placeholder="Buscar {{ nombre }}">
+          <select id="{{ nombre }}" class="form-select" data-nivel></select>
+        </div>
+        {% endfor %}
+        </div>
+        <small id="ambito"></small>
+      </fieldset>
+      {% endif %}
+      <fieldset><legend><i class="bi bi-calendar3"></i> Periodo</legend>
+        <div class="rp-periodos">
+          {% for texto in periodos %}<button type="button" aria-pressed="false">{{ texto }}</button>{% endfor %}
+        </div>
+        <div id="fechas" class="rp-campos" hidden>
+          <label>Desde<input class="form-control" type="date" id="desde" required></label>
+          <label>Hasta<input class="form-control" type="date" id="hasta" required></label>
+        </div>
+        <button id="abrir-cal" class="mt-2" type="button" aria-expanded="false" aria-controls="calendario" hidden><i class="bi bi-calendar-range"></i> Elegir en calendario</button>
+        <div id="calendario" class="est-cal" hidden></div>
+        <small id="intervalo"></small>
+      </fieldset>
+      <fieldset><legend><i class="bi bi-file-earmark-text"></i> Documento</legend>
+        <div class="rp-tipos">
+        <label><input type="radio" name="modalidad" value="resumido" checked> Resumido<small>Indicadores y totales</small></label>
+        <label><input type="radio" name="modalidad" value="detallado" aria-describedby="requisito"> Detallado<small>Puede ocupar varias páginas</small></label>
+        </div>
+        <small id="requisito"></small>
+      </fieldset>
+      <div class="rp-acciones"><button class="principal" type="submit"><i class="bi bi-search"></i> Consultar resultados</button>
+      <button type="reset">Limpiar filtros</button></div>
+    </form>
+    <section class="agro-superficie rp-resultado" aria-labelledby="titulo-rp">
+      <h2 id="titulo-rp">Resultados</h2>
+      <p id="estado-rp" role="status" aria-live="polite"></p>
+      <div id="espera"><i aria-hidden="true" class="bi bi-file-earmark-bar-graph"></i><strong>Prepara tu informe</strong><p>Elige el periodo y consulta los resultados antes de generar el PDF.</p></div>
+      <div hidden id="salida">
+        <dl></dl><div id="avisos"></div>
+        <div class="rp-acciones"><button type="button" id="previa"><i class="bi bi-eye"></i> Vista previa del PDF</button>
+        <button type="button" class="principal" id="descargar"><i class="bi bi-download"></i> Descargar PDF</button></div>
+      </div>
+      <button id="reintentar" type="button" hidden>Reintentar</button>
+    </section>
+  </div>
+  <dialog aria-labelledby="visor-titulo"><div><strong id="visor-titulo">Vista previa del PDF</strong>
+    <button type="button" aria-label="Cerrar vista previa"><i class="bi bi-x-lg"></i></button></div>
+    <iframe title="Reporte en PDF"></iframe>
+    <p>Si el visor no está disponible, abre el documento en otra pestaña o vuelve a los resultados para descargarlo.</p>
+    <a target="_blank" rel="noopener noreferrer">Abrir PDF en otra pestaña <i class="bi bi-box-arrow-up-right"></i></a>
+  </dialog>
+</main>
+{{ opciones|json_script:"catalogo-rp" }}
+{% endblock %}

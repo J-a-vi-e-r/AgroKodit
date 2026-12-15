@@ -4,6 +4,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!formulario) return;
     const modal = document.getElementById('modalFinalizarJornada');
     const boton = document.getElementById('confirmarFinalizarJornada');
+    const validacion = document.getElementById('validacionCierre');
+    formulario.addEventListener('invalid', evento => {
+        evento.target.setAttribute('aria-invalid', 'true');
+        validacion.textContent = 'Marca las dos casillas después de revisar la producción y los pendientes.';
+    }, true);
+    formulario.addEventListener('change', evento => {
+        evento.target.removeAttribute('aria-invalid');
+        if (formulario.matches(':valid')) validacion.textContent = '';
+    });
     const aviso = document.getElementById('avisoFinalizarJornada');
     let generacion = 0, enviando = false, revisando = false, esperandoCola = false;
     async function respuestaJSON(respuesta) {
@@ -14,7 +23,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!respuesta.ok) throw new Error(datos.error || 'No se pudo confirmar el cierre. Conserva la información y revisa tus reportes.');
         return datos;
     }
-    modal.addEventListener('hidden.bs.modal', () => { generacion++; if (!enviando) formulario.reset(); });
+    modal.addEventListener('hidden.bs.modal', () => {
+        generacion++;
+        if (!enviando) {
+            formulario.reset();
+            validacion.textContent = '';
+            formulario.querySelectorAll('[aria-invalid]').forEach(campo => campo.removeAttribute('aria-invalid'));
+        }
+    });
     async function revisar() {
         if (revisando || enviando) return;
         const intento = ++generacion;
@@ -30,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
             formulario.elements.revision.value = datos.token;
             formulario.elements.pendientes_dispositivo.value = '0';
             document.getElementById('resumenFinalizarJornada').textContent =
-                `${datos.cuadrilla} · ${datos.fecha} · ${datos.entregas} entregas · ${datos.trabajadores} trabajadores · ${datos.bines} bines`;
+                `${datos.cuadrilla} · ${datos.fecha.split('-').reverse().join('/')} · ${datos.entregas} entrega${datos.entregas === 1 ? '' : 's'} · ${datos.trabajadores} persona${datos.trabajadores === 1 ? '' : 's'} · ${datos.bines} bin${datos.bines === 1 ? '' : 'es'}`;
             aviso.textContent = datos.puede_cerrar ? datos.aviso : 'El cierre actual requiere al menos un bin y, para pago colectivo, aportes registrados.';
             boton.disabled = !datos.puede_cerrar;
         } catch (error) { if (intento === generacion) aviso.textContent = error.message || 'No se pudo revisar la jornada. Reintenta cuando tengas conexión.'; }

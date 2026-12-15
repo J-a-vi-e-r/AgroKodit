@@ -7,7 +7,9 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction, IntegrityError
 
-from .models import Cuadrilla, Cuartel, MiembroCuadrilla, Trabajador
+from . import actividad
+from .integridad import ReferenciaGeograficaField
+from .models import Cuadrilla, Cuartel, Huerto, MiembroCuadrilla, Predio, Trabajador
 from .permisos import (CARGOS_JEFE_CUADRILLA, puede_gestionar_personal, ids_administradores,
                        puede_gestionar_personal_lectura, autorizacion_fresca,
                        es_administrador_lectura as es_administrador)
@@ -87,7 +89,9 @@ def normalizar_rut(valor, comprobar=True):
 
 class PersonalForm(forms.Form):
     cargo = forms.ChoiceField(choices=CARGOS_OPERATIVOS)
-    cuartel_id = forms.ModelChoiceField(queryset=Cuartel.objects.none(), required=False)
+    cuartel_id = ReferenciaGeograficaField(queryset=Cuartel.objects.none(), required=False)
+    predio_id = ReferenciaGeograficaField(queryset=Predio.objects.all(), required=False, label='Predio')
+    huerto_id = ReferenciaGeograficaField(queryset=Huerto.objects.all(), required=False, label='Huerto')
 
     def __init__(self, *args, usuario, instancia=None, **kwargs):
         exigir_gestor_lectura(usuario)
@@ -104,6 +108,12 @@ class PersonalForm(forms.Form):
         datos = super().clean()
         if any(nombre in self.data for nombre in ('is_staff', 'is_superuser', 'groups', 'user_permissions', 'usuario_id', 'qr_uuid')):
             raise forms.ValidationError('Este formulario no permite cambiar privilegios, identidad ni QR.')
+        predio, huerto, cuartel = (datos.get(campo) for campo in ('predio_id', 'huerto_id', 'cuartel_id'))
+        if predio and huerto and huerto.predio_id != predio.pk:
+            self.add_error('huerto_id', 'El huerto no pertenece al predio seleccionado.')
+        if cuartel and ((huerto and cuartel.huerto_id != huerto.pk)
+                       or (predio and cuartel.huerto.predio_id != predio.pk)):
+            self.add_error('cuartel_id', 'El cuartel no corresponde a la ubicación seleccionada.')
         if self.instancia is None:
             return datos
         cargo, cuartel = datos.get('cargo'), datos.get('cuartel_id')
@@ -171,8 +181,11 @@ def registrar_personal(*, usuario, datos):
     valores = formulario.cleaned_data
     if connection.vendor == 'djongo':
         return _registrar_personal_mongo(valores)
-    with transaction.atomic():
-        # Rama SQL: cuenta, perfil y activación comparten el rollback local.
+    atomic = transaction.atomic
+    if connection.vendor == 'mongodb':
+        from django_mongodb_backend.transaction import atomic
+    with atomic():
+        # Cuenta, perfil y activación comparten la transacción del backend.
         cuenta = User.objects.create_user(username=valores['rut'], password=valores['password'],
             first_name=valores['nombre'], last_name=valores['apellido'], is_active=False,
             is_staff=False, is_superuser=False)
@@ -180,6 +193,7 @@ def registrar_personal(*, usuario, datos):
             cargo=valores['cargo'], cuartel_asignado=valores['cuartel_id'])
         if User.objects.filter(pk=cuenta.pk).update(is_active=True) != 1:
             raise RuntimeError('La cuenta quedó pendiente de revisión; no repetir el alta sin comprobarla.')
+    actividad.registrar(usuario, 'personal', 'crear', trabajador.usuario_id, valores['cargo'])
     return trabajador
 
 
@@ -246,7 +260,14 @@ def editar_personal(*, usuario, trabajador, datos):
     if cargo == cargo_canonico(trabajador.cargo):
         cargo = trabajador.cargo
     cuartel = formulario.cleaned_data['cuartel_id']
-    Trabajador.objects.filter(pk=trabajador.pk).update(cargo=cargo, cuartel_asignado_id=cuartel.pk if cuartel else None)
+    nuevo = cuartel.pk if cuartel else None
+    guardado = Trabajador.objects.filter(pk=trabajador.pk).update(cargo=cargo, cuartel_asignado_id=nuevo)
+    if guardado and actividad.activa():
+        if cargo != trabajador.cargo:
+            actividad.registrar(usuario, 'personal', 'cargo', trabajador.usuario_id, 'Nuevo cargo: ' + cargo)
+        if nuevo != trabajador.cuartel_asignado_id:
+            actividad.registrar(usuario, 'personal', 'asignar', trabajador.usuario_id,
+                                f'Cuartel {nuevo}' if nuevo else 'Sin cuartel asignado')
 
 
 @autorizacion_fresca
@@ -259,5 +280,8 @@ def establecer_estado(*, usuario, trabajador, activo):
     if type(activo) is not bool:
         raise ValidationError('Selecciona un estado válido.')
     # Cambiar solo esta bandera conserva contraseña, QR, asignaciones y todo el historial.
+    cambio = actividad.activa() and User.objects.filter(pk=trabajador.usuario_id, is_active=not activo).exists()
     if User.objects.filter(pk=trabajador.usuario_id).update(is_active=activo) != 1:
         raise ValidationError('La cuenta ya no está disponible. Recarga la lista.')
+    if cambio:
+        actividad.registrar(usuario, 'personal', 'activar' if activo else 'desactivar', trabajador.usuario_id)

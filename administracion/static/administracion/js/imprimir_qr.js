@@ -2,6 +2,9 @@
 document.addEventListener('DOMContentLoaded', function () {
     const identificador = JSON.parse(document.getElementById('identificadorQR').textContent);
     const boton = document.getElementById('imprimirQR');
+    document.getElementById('cerrarQR')?.addEventListener('click', () => {
+        if (window.history.length === 1) window.close();
+    });
     try {
         const codigo = qrcode(0, 'M');
         codigo.addData(identificador, 'Byte');

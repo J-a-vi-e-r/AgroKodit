@@ -1,5 +1,7 @@
-"""Solo fixtures de esta candidata: nunca asigna grupos por detectar staff."""
+"""Alta explícita del grupo en las pruebas administrativas."""
+
 from django.contrib.auth.models import Group
+
 from administracion.permisos import GRUPO_ADMINISTRADOR
 
 

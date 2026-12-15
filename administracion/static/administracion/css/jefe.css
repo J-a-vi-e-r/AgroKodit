@@ -1,0 +1,111 @@
+/* La lista se lee por filas, con el mismo orden en el resumen y los controles. */
+.jefe-page { overflow-wrap: anywhere; }
+.jefe-page.asistencia-page { max-width: 58rem; }
+.jefe-page :is(.volver-jefe, .btn, .secciones-jefe a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: .35rem;
+}
+.jefe-page .volver-jefe { color: var(--app-acento); text-decoration: none; }
+.jefe-page .secciones-jefe a { color: var(--app-texto); }
+.jefe-page .secciones-jefe [aria-current="page"] {
+    color: var(--app-contraste);
+    background: var(--app-acento);
+}
+.jefe-page a:focus-visible, .marcas input:focus-visible + span {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 2px;
+}
+.resumen-asistencia, .fila-asistencia, .guardar-lista, .fecha-asistencia {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+.cabecera-lista { display: grid; gap: .8rem; }
+.fecha-asistencia { justify-content: flex-start; flex-wrap: wrap; }
+.fecha-asistencia input { width: auto; min-width: 0; }
+.conteo-asistencia {
+    display: flex;
+    justify-content: space-between;
+    gap: clamp(.25rem, 2vw, 2rem);
+    font-size: .83rem;
+    color: var(--app-secundario);
+}
+.conteo-asistencia strong { display: block; font-size: 1.25rem; color: var(--app-texto); }
+.conteo-asistencia [data-cuenta="P"], .marca-leida[data-estado="P"] { color: var(--app-acento); }
+.conteo-asistencia [data-cuenta="A"], .marca-leida[data-estado="A"], .aviso-produccion { color: var(--app-atencion); }
+.fila-asistencia {
+    padding: 1rem;
+    border-top: 1px solid var(--app-borde);
+    scroll-margin-block: 7rem;
+}
+.aviso-produccion { display: block; }
+.marcas { display: flex; gap: .375rem; flex-shrink: 0; }
+.marcas label { flex: 1; position: relative; margin: 0; }
+.marcas input { position: absolute; scroll-margin-block: 8rem; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.marcas span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    padding: .4rem .75rem;
+    min-height: 44px;
+    font-size: .9rem;
+    color: var(--app-texto);
+    border: 1px solid var(--app-control-borde);
+    border-radius: var(--agro-radio-control);
+}
+.marcas input:checked + span {
+    font-weight: 650;
+    background: var(--app-suave);
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+.marcas input[value=P]:checked + span { background: var(--app-acento); color: var(--app-contraste); }
+.marcas input[value=A]:checked + span { color: var(--app-atencion); }
+.jefe-page .btn-outline-success {
+    --bs-btn-hover-bg: var(--app-acento);
+    --bs-btn-hover-color: var(--app-contraste);
+    --bs-btn-active-bg: var(--app-acento-hover);
+    --bs-btn-active-color: var(--app-contraste);
+}
+.guardar-lista {
+    position: sticky;
+    bottom: 0;
+    padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom));
+    background: var(--app-fondo);
+    color: var(--app-texto);
+    border-top: 1px solid var(--app-borde);
+    font-size: .875rem;
+}
+.guardar-lista button { flex-shrink: 0; }
+@media (max-width: 767px) {
+    .resumen-asistencia, .fila-asistencia { flex-direction: column; align-items: stretch; }
+    .marcas span { font-size: .8125rem; padding-inline: .1rem; gap: .2rem; }
+    .fecha-asistencia label { flex-basis: 100%; }
+    .fecha-asistencia input { flex: 1; }
+    .jefe-page .secciones-jefe a { font-size: .825rem; }
+    .guardar-lista { flex-direction: column; align-items: stretch; gap: .3rem; text-align: center; }
+}
+@media (max-height: 460px) {
+    .guardar-lista { position: static; }
+}
+
+#observacion .btn { min-height: 44px; }
+#observacion .btn-outline-secondary,
+#observacion .btn-outline-danger {
+    --bs-btn-bg: var(--app-superficie);
+    --bs-btn-color: var(--app-texto);
+    --bs-btn-border-color: var(--agro-accion-secundaria-borde);
+    --bs-btn-hover-bg: var(--app-texto);
+    --bs-btn-hover-color: var(--app-superficie);
+    --bs-btn-active-bg: var(--app-texto);
+    --bs-btn-active-color: var(--app-superficie);
+}
+#observacion .btn-outline-danger {
+    --bs-btn-color: var(--app-error);
+    --bs-btn-hover-bg: var(--app-error);
+    --bs-btn-active-bg: var(--app-error);
+}

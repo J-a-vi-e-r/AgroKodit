@@ -1,0 +1,14 @@
+<div class="col-12 geografia-vacio-col">
+    <section class="agro-vacio geografia-vacio text-center">
+        <i class="bi {{ icono }}" aria-hidden="true"></i>
+        <h2 class="h5">{{ titulo }}</h2>
+        {% if puede_crear %}
+            <button type="button" class="btn btn-success agro-boton" data-bs-toggle="modal" data-bs-target="{{ destino }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ accion }}
+            </button>
+        {% else %}
+            <p>{{ requisito }}</p>
+            <a class="btn btn-success agro-boton" href="{% url ruta_requisito %}">{{ accion_requisito }}</a>
+        {% endif %}
+    </section>
+</div>

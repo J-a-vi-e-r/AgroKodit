@@ -101,9 +101,9 @@ class PlanilleraField(forms.ModelChoiceField):
 class CuadrillaForm(forms.Form):
     operacion_uuid = forms.UUIDField(required=False, initial=uuid.uuid4, widget=forms.HiddenInput())
     nombre = forms.CharField(max_length=100, label='Nombre de la cuadrilla')
-    cuartel = forms.ModelChoiceField(queryset=None, label='Cuartel')
+    cuartel = forms.ModelChoiceField(queryset=None, label='Cuartel', empty_label='Selecciona un cuartel')
     modalidad_pago = forms.ChoiceField(choices=[('INDIVIDUAL', 'Individual por entregas'), ('COLECTIVO_BIN', 'Colectivo por bin')], initial='INDIVIDUAL', label='Modalidad de pago', required=False)
-    planillera = PlanilleraField(queryset=User.objects.none(), label='Planillera/o')
+    planillera = PlanilleraField(queryset=User.objects.none(), label='Planillera/o', empty_label='Selecciona una planillera')
     jefe = PlanilleraField(queryset=User.objects.none(), label='Jefe/a de Cuadrilla', required=False,
                           empty_label='Sin jefe asignado')
     trabajadores = forms.ModelMultipleChoiceField(queryset=Trabajador.objects.none(), required=False,
@@ -173,7 +173,7 @@ class CuadrillaForm(forms.Form):
                 self.initial['jefe'] = asignacion.jefe_id if asignacion else None
         for nombre, campo in self.fields.items():
             if nombre != 'trabajadores':
-                campo.widget.attrs['class'] = 'form-select bg-light' if isinstance(campo, (forms.ModelChoiceField, forms.ChoiceField)) else 'form-control bg-light'
+                campo.widget.attrs['class'] = 'form-select' if isinstance(campo, (forms.ModelChoiceField, forms.ChoiceField)) else 'form-control'
 
     def clean(self):
         datos = super().clean()

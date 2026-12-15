@@ -1,31 +1,48 @@
 {% extends 'registration/base_publica.html' %}
 {% block titulo %}Privacidad - AgroKODIT{% endblock %}
+{% block ancho %}politica{% endblock %}
 {% block contenido %}
 {% include 'registration/volver_privacidad.html' %}
-<h1 class="h4 mt-4">Política de privacidad de AgroKODIT</h1>
-{% if not politica_revisada %}
-<p class="alert alert-warning small">Documento pendiente de completar y revisar por la entidad responsable. El autorregistro permanece deshabilitado hasta configurar el responsable, su contacto y la revisión de esta política.</p>
+<h1 class="mt-3">Privacidad y datos</h1>
+<p>AgroKODIT usa tus datos para gestionar tu cuenta, organizar el trabajo en el campo y calcular tus ganancias. Aquí puedes consultar qué se guarda, quién puede verlo y cómo pedir una corrección.</p>
+{% if demostracion_academica %}
+<p class="nota-publica small"><strong>Demostración académica.</strong> Usa únicamente datos ficticios. El contacto ilustrativo no recibe mensajes.</p>
 {% endif %}
-<h2 class="h6 mt-4">Responsable y consultas</h2>
-<p>{{ responsable|default:"Responsable pendiente de definir" }}. Contacto: {{ contacto|default:"Canal pendiente de definir" }}.</p>
-<h2 class="h6">Datos y finalidad</h2>
-<p>El registro solicita el RUT, nombre, apellidos y contraseña para crear una cuenta individual vinculada a una invitación.
-La contraseña se guarda mediante el sistema de hash de Django; el código de invitación se conserva como huella, no como texto legible.
-El registro no asigna cuarteles ni cuadrillas.</p>
-<p>Durante el uso autorizado del sistema se conservan asignaciones, QR permanente, entregas, fechas, cantidades, unidades, tarifas aplicadas
-y registros de producción y reparto para gestionar y revisar la actividad y sus pagos.</p>
-<h2 class="h6">Acceso y dispositivos</h2>
-<p>El acceso está limitado por rol y asignaciones. Administración y Recursos Humanos gestionan cuentas;
-planilleras y jefes consultan la información autorizada para sus funciones.
-El QR contiene solo un identificador aleatorio. Las jornadas offline guardan datos mínimos autorizados y entregas pendientes en el dispositivo;
-los pendientes se conservan hasta recibir confirmación del servidor. Utiliza un dispositivo protegido y cierra tu sesión al terminar.</p>
-<h2 class="h6">Conservación y correcciones</h2>
-<p>Desactivar una cuenta no elimina su producción ni sus datos históricos. Las invitaciones tienen caducidad y un solo uso.
-Solicita al responsable información, correcciones o revisión de tus datos mediante el contacto indicado.
-Los plazos de conservación y las obligaciones que justifiquen mantener cada dato deben ser definidos por el responsable antes del uso con personas reales.</p>
-<h2 class="h6">Alcance de este documento</h2>
-<p>AgroKODIT es un proyecto universitario. Este aviso describe su funcionamiento y no acredita cumplimiento legal.
-Antes de utilizar datos reales, el responsable debe revisar finalidades, bases de tratamiento, plazos, proveedores y el procedimiento de atención de solicitudes.
-La lectura de esta política no autoriza usos ajenos a esas finalidades.</p>
-<p>Mi perfil permite guardar voluntariamente correo, teléfono propio y teléfono de emergencia asociados a la cuenta. No se verifican ni se utilizan para envíos automáticos. Se conserva la versión y fecha del cierre del aviso informativo; ese cierre no acredita lectura ni consentimiento.</p>
+{% if not politica_revisada %}
+<p class="alert alert-warning small">Documento pendiente de completar y revisar por la entidad responsable. El autorregistro sigue deshabilitado.</p>
+{% endif %}
+<section>
+<h2><i class="bi bi-person-badge" aria-hidden="true"></i>Tu información y registro</h2>
+<p>Para crear tu cuenta con una invitación, te pedimos RUT, nombre, apellidos y contraseña. Cada código tiene fecha de vencimiento y solo puede usarse una vez. Registrarte no te asigna automáticamente a un cuartel ni a una cuadrilla.</p>
+<p>Guardamos una huella digital de la contraseña y otra del código para poder comprobarlos sin conservarlos como texto legible.</p>
+<p>En Mi perfil puedes añadir tu correo, tu teléfono y un teléfono de emergencia. Son opcionales y quedan asociados a tu cuenta. No se verifican ni se usan para envíos automáticos.</p>
+</section>
+<section>
+<h2><i class="bi bi-basket" aria-hidden="true"></i>Asistencia, producción y ganancias</h2>
+<p>Guardamos tus asignaciones y las marcas de asistencia diaria por cuadrilla. El jefe de cuadrilla registra si estás presente o ausente. Si falta la marca, tu asistencia queda pendiente. Un día sin entregas no se considera una ausencia.</p>
+<p>Para calcular y revisar tus ganancias, guardamos las entregas, fechas, cantidades, unidades, tarifas aplicadas y tu participación en el reparto colectivo. Las ganancias registradas no acreditan que se haya realizado el pago.</p>
+</section>
+<section>
+<h2><i class="bi bi-shield-check" aria-hidden="true"></i>Acceso y protección de datos</h2>
+<p>El acceso depende del rol y de las asignaciones de cada persona. Administración y Recursos Humanos gestionan las cuentas. Quienes registran la cosecha o dirigen cuadrillas solo pueden consultar la información autorizada para su trabajo.</p>
+<p>Al pulsar «Entendido» guardamos la fecha de cierre y la versión del aviso. Cerrar el aviso no acredita que lo hayas leído ni significa que des tu consentimiento. Leer esta política tampoco autoriza otros usos de tus datos.</p>
+</section>
+<section>
+<h2><i class="bi bi-qr-code" aria-hidden="true"></i>Código QR y trabajo sin conexión</h2>
+<p>Tu QR permanente contiene solo un identificador aleatorio. Permite identificarte al registrar la cosecha.</p>
+<p>Para trabajar sin conexión, el dispositivo guarda los datos mínimos autorizados y conserva las entregas pendientes hasta que el servidor confirme que las recibió. Protege el dispositivo y cierra tu sesión al terminar.</p>
+</section>
+<section>
+<h2><i class="bi bi-pencil-square" aria-hidden="true"></i>Conservación y corrección de información</h2>
+<p>Desactivar una cuenta no borra su historial de asistencia ni de producción. Puedes solicitar a la entidad responsable que te informe sobre tus datos, los revise o los corrija.</p>
+</section>
+<section>
+<h2><i class="bi bi-envelope" aria-hidden="true"></i>Responsable y contacto</h2>
+<p>{% if demostracion_academica %}Responsable de la demostración{% else %}Responsable{% endif %}: {{ responsable|default:"Pendiente de definir" }}.<br>
+{% if demostracion_academica %}Contacto ilustrativo{% else %}Contacto{% endif %}: {{ contacto|default:"Pendiente de definir" }}</p>
+</section>
+<section>
+<h2><i class="bi bi-clipboard-check" aria-hidden="true"></i>Antes de usar datos reales</h2>
+<p>La entidad responsable debe revisar para qué se usarán los datos, qué fundamento legal permite hacerlo y qué proveedores intervendrán. También debe definir los plazos y las obligaciones de conservación y cómo atenderá las solicitudes. Esta política no acredita cumplimiento legal.</p>
+</section>
 {% endblock %}

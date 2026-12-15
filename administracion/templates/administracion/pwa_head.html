@@ -15,7 +15,27 @@ html.sesion-verificando .sesion-aviso { inset: 30vh 1rem auto; margin: auto; pad
 @keyframes giro-sesion { to { transform: rotate(360deg); } }
 @media (max-width: 767.98px) { .sesion-aviso { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .sesion-indicador { animation: none; border-color: #198754; } }
+#avisoPlazo, #accesoBloqueado {
+    background: #fffcf1; color: #123e32; border: 1px solid #759780; border-radius: 1rem;
+    padding: 1rem; line-height: 1.45; box-shadow: 0 .5rem 2rem #001d1830;
+}
+#avisoPlazo { position: fixed; top: max(.75rem, env(safe-area-inset-top)); right: .75rem; width: min(23rem, 100% - 1.5rem); z-index: 2099; font-size: .95rem; }
+#avisoPlazo button, #accesoBloqueado a { display: block; margin-top: .6rem; padding: .65rem 1rem; min-height: 44px; color: white; background: #12533e; border: none; border-radius: .75rem; text-decoration: none; text-align: center; }
+#avisoPlazo button:hover, #accesoBloqueado a:hover { background: #073c32; }
+#avisoPlazo button:focus-visible, #accesoBloqueado a:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
+html.acceso-cerrado body > :not(#accesoBloqueado) { display: none !important; }
+html.acceso-cerrado body { overflow: auto !important; display: block !important; }
+html.acceso-cerrado #accesoBloqueado { margin: 15vh auto 1rem; width: min(28rem, 92vw); position: relative; z-index: 3000; }
+html.acceso-cerrado #accesoBloqueado, html.acceso-cerrado #accesoBloqueado * { visibility: visible !important; }
+#accesoBloqueado h1 { font-size: 1.55rem; color: inherit; }
+[data-bs-theme="dark"] #avisoPlazo, [data-bs-theme="dark"] #accesoBloqueado { background: #083936; color: #f0fff6; }
+[data-bs-theme="dark"] #avisoPlazo button, [data-bs-theme="dark"] #accesoBloqueado a { background: #c3ed99; color: #09332b; }
 </style>
-<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-5" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
+<script src="{% static 'administracion/js/plazo.js' %}?v=r2"
+ data-publica="{{ offline_publica|yesno:'si,no' }}" data-marca="{{ request.session.marca_acceso }}"
+ data-fin="{{ request.session.limite_absoluto }}" data-recordada="{{ request.session.recordada|yesno:'si,no' }}"
+ data-login-actual="{% if request.resolver_match.url_name == 'login' %}si{% endif %}"
+ data-login="{% url 'login' %}" data-logout="{% url 'logout' %}"></script>
+<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-6" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
 <link rel="icon" type="image/png" href="{% static 'administracion/pwa/icon-192.png' %}">
 <script defer src="{% static 'administracion/pwa/registro.js' %}?v=arranque-1" data-service-worker="{% url 'pwa_service_worker' %}"></script>

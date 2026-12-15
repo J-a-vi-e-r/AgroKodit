@@ -2,14 +2,23 @@
 {% load static %}
 {% block titulo %}Crear mi cuenta - AgroKODIT{% endblock %}
 {% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/codigo_invitacion.css' %}?v=pasos-2">{% endblock %}
+{% block referencia %}
+{# Evitar Origin null en el POST sin propagar parámetros ni referencias externas. #}
+{% if disponible and not request.META.QUERY_STRING %}
+<meta name="referrer" content="same-origin">
+{% else %}
+{{ block.super }}
+{% endif %}
+{% endblock %}
 {% block antes_recursos %}
 <!-- Retirar el secreto del historial antes de cargar recursos externos. -->
 <script src="{% static 'administracion/js/registro_invitacion.js' %}?v=pasos-2"></script>
 {% endblock %}
+{% block ancho %}{% if not disponible %}registro-cerrado{% endif %}{% endblock %}
 {% block contenido %}
-<h1 class="h4 mt-4 mb-2">Crear mi cuenta</h1>
+<h1 class="mb-2">Crear mi cuenta</h1>
 {% if not disponible %}
-<p class="alert alert-info mt-3" role="status">{{ aviso|default:"El registro por invitación aún no está habilitado. Contacta a Recursos Humanos." }}</p>
+<p class="nota-publica mt-3" role="status">{{ aviso|default:"El registro por invitación aún no está habilitado. Contacta a Recursos Humanos." }}</p>
 {% else %}
 <p class="text-muted small" id="introduccionRegistro">Usa el código entregado por Recursos Humanos y confirma tu RUT.</p>
 {% include 'registration/fragmentos/modal_invitacion.html' %}
@@ -37,10 +46,10 @@
     <a href="{% url 'politica_privacidad' %}?volver={% url 'registro_invitacion' %}" target="_blank" rel="noopener noreferrer" class="text-success">Leer política de privacidad completa</a>.</p>
     <div class="form-check mb-3">{{ formulario.privacidad }}<label for="{{ formulario.privacidad.id_for_label }}" class="form-check-label small">{{ formulario.privacidad.label }}</label></div>
     {% for error in formulario.privacidad.errors %}<p class="text-danger small" role="alert">{{ error }}</p>{% endfor %}
-    <button class="btn btn-success btn-lg w-100" type="submit">Crear mi cuenta</button>
+    <button class="btn btn-success agro-boton w-100" type="submit">Crear mi cuenta</button>
 </form>
 {% endif %}
-<a href="{% url 'login' %}" class="btn btn-link text-success mt-3 px-0">Volver al inicio de sesión</a>
+<a href="{% url 'login' %}" class="btn btn-outline-success agro-boton agro-boton-secundario mt-3"><i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Volver al inicio de sesión</a>
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'administracion/js/formato_rut.js' %}" defer></script>

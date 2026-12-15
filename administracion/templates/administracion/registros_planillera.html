@@ -1,0 +1,21 @@
+<section class="card agro-superficie" aria-label="Mis registros" id="misRegistros" data-url="{% url 'registros_planillera' %}">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <h2 class="h5 fw-bold mb-0">Mis registros confirmados</h2>
+            {% if mostrar_reportes %}<a class="btn btn-outline-success" id="informePropio" href="{% url 'panel_reportes' %}"><i class="bi bi-file-earmark-bar-graph"></i> Reportes</a>{% endif %}
+        </div>
+        <p class="small text-muted mt-2">Solo operaciones con autoría acreditada. Las pendientes en este dispositivo aparecen por separado.</p>
+        <div class="row g-2">
+            <div class="col-md-4"><label for="diaOperativo">Fecha</label><div class="input-group">
+                <input class="form-control" id="diaOperativo" type="date" max="{{ fecha_operativa|date:'Y-m-d' }}" value="{{ fecha_operativa|date:'Y-m-d' }}" required>
+                <button class="btn btn-outline-success" type="button" id="abrir-cal" aria-expanded="false" aria-controls="calendario" aria-label="Abrir calendario"><i class="bi bi-calendar3"></i></button></div>
+                <div id="calendario" hidden></div></div>
+            <div class="col-md-4"><label for="grupoRegistro">Cuadrilla</label>
+                <select id="grupoRegistro" class="form-select"><option value="">Todas</option>{% for grupo in grupos_registro %}<option value="{{ grupo.pk }}">{{ grupo.nombre }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label for="personaRegistro">Trabajador</label><input class="form-control" type="search" id="personaRegistro" autocomplete="off" placeholder="Buscar por nombre"></div>
+        </div>
+        <p role="status" id="estadoRegistros" class="small mt-3"></p>
+        <button class="btn btn-outline-success" type="button" id="reintentarRegistros" hidden>Reintentar</button>
+        <ul class="list-unstyled" id="listaRegistros"></ul>
+    </div>
+</section>

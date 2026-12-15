@@ -1,6 +1,7 @@
 """Catálogo automático inmutable; la clave se emite solo desde este servicio."""
 from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
+from bson import ObjectId
 
 from django.core.exceptions import ValidationError
 from django.db import connections, transaction
@@ -27,11 +28,16 @@ def precio_entero(valor):
 
 
 def datos_tarifa(huerto_id, unidad, precio):
-    if (not isinstance(huerto_id, int) or isinstance(huerto_id, bool)
-            or not 0 < huerto_id <= 9223372036854775807 or not isinstance(unidad, str) or unidad not in UNIDADES):
+    if isinstance(huerto_id, ObjectId):
+        identidad = 'v2:o{}'.format(huerto_id)
+    elif isinstance(huerto_id, int) and not isinstance(huerto_id, bool) and 0 < huerto_id <= 9223372036854775807:
+        identidad = 'v1:h{}'.format(huerto_id)
+    else:
+        raise ValidationError('La tarifa necesita un huerto y una unidad válidos.')
+    if not isinstance(unidad, str) or unidad not in UNIDADES:
         raise ValidationError('La tarifa necesita un huerto y una unidad válidos.')
     precio = precio_entero(precio)
-    return {CAMPO: 'v1:h{}:u{}:p{}:a0'.format(huerto_id, unidad, precio),
+    return {CAMPO: '{}:u{}:p{}:a0'.format(identidad, unidad, precio),
             'nombre': 'Cosecha huerto {} · {}'.format(huerto_id, unidad),
             'tipo_unidad': UNIDADES[unidad], 'precio': precio, 'activa': False}
 
@@ -40,28 +46,31 @@ def comprobar_estructura(alias='default'):
     """Solo lecturas. No inicializa ni repara el catálogo desde una entrega."""
     from .models import Tarifa
     conexion = connections[alias]
-    if conexion.vendor != 'djongo':
+    if conexion.vendor not in ('djongo', 'mongodb'):
         return None
     conexion.ensure_connection()
-    base = conexion.connection
+    base = conexion.database if conexion.vendor == 'mongodb' else conexion.connection
     if base.name != conexion.settings_dict['NAME'] or Tarifa._meta.db_table not in base.list_collection_names():
         raise ValidationError('No se pudo verificar el catálogo de tarifas. Conserva la entrega.')
     indice = next((i for i in base[Tarifa._meta.db_table].list_indexes() if i['name'] == INDICE), None)
-    meta = base['__schema__'].find_one({'name': Tarifa._meta.db_table})
+    meta = base['__schema__'].find_one({'name': Tarifa._meta.db_table}) if conexion.vendor == 'djongo' else None
     if (not indice or list(indice['key'].items()) != [(CAMPO, 1)] or indice.get('unique') is not True
             or indice.get('sparse', False) or indice.get('partialFilterExpression') != PARCIAL
             or indice.get('collation', {}).get('locale', 'simple') != 'simple'
-            or not meta or meta.get('fields', {}).get(CAMPO) != {'type_code': 'string'}):
+            or (conexion.vendor == 'djongo' and (not meta or meta.get('fields', {}).get(CAMPO) != {'type_code': 'string'}))):
         raise ValidationError('Falta verificar la actualización de tarifas. La entrega no se confirmó; conserva su UUID.')
-    return base
+    return base if conexion.vendor == 'djongo' else None
 
 
 def _modelo(documento, datos, alias):
     from .models import Tarifa
+    identificador = (documento or {}).get(Tarifa._meta.pk.column)
+    id_valido = (isinstance(identificador, ObjectId) if Tarifa._meta.pk.get_internal_type() == 'ObjectIdAutoField'
+                 else isinstance(identificador, int) and not isinstance(identificador, bool) and identificador > 0)
     if (documento is None or any(documento.get(k) != v for k, v in datos.items())
             or documento.get('activa') is not False
             or not isinstance(documento.get('precio'), int) or isinstance(documento.get('precio'), bool)
-            or not isinstance(documento.get('id'), int) or isinstance(documento.get('id'), bool) or documento['id'] <= 0):
+            or not id_valido):
         raise ValidationError('La tarifa guardada no coincide. Conserva la entrega y solicita revisión del catálogo.')
     campos = list(Tarifa._meta.concrete_fields)
     return Tarifa.from_db(alias, [f.attname for f in campos], [documento.get(f.column) for f in campos])
@@ -72,10 +81,13 @@ def obtener_tarifa_automatica(*, huerto_id, unidad, precio, alias='default'):
     datos = datos_tarifa(huerto_id, unidad, precio)
     base = comprobar_estructura(alias)
     if base is None:
-        # Rama SQL aislada: la restricción condicional protege la clave en BD.
+        # La restricción persistente protege la clave; usar la transacción del motor.
+        atomic = transaction.atomic
+        if connections[alias].vendor == 'mongodb':
+            from django_mongodb_backend.transaction import atomic
         token = _emision.set(True)
         try:
-            with transaction.atomic(using=alias):
+            with atomic(using=alias):
                 tarifa, creada = Tarifa.objects.using(alias).get_or_create(
                     clave_automatica=datos[CAMPO], defaults={k: v for k, v in datos.items() if k != CAMPO})
         finally:
@@ -123,10 +135,11 @@ def proteger_guardado(objeto, alias):
             raise ValidationError('Solo el servicio de cosechas puede emitir una clave automática.')
         # También validar la carga antes de una creación SQL autorizada.
         import re
-        coincidencia = re.fullmatch(r'v1:h([1-9][0-9]*):u(KG|CAPACHO|CAJA|BIN):p([0-9]+):a0', clave)
+        coincidencia = re.fullmatch(r'(?:v1:h([1-9][0-9]*)|v2:o([0-9a-f]{24})):u(KG|CAPACHO|CAJA|BIN):p([0-9]+):a0', clave)
         if not coincidencia:
             raise ValidationError('Clave automática no válida.')
-        datos = datos_tarifa(int(coincidencia[1]), coincidencia[2], int(coincidencia[3]))
+        huerto_id = int(coincidencia[1]) if coincidencia[1] else ObjectId(coincidencia[2])
+        datos = datos_tarifa(huerto_id, coincidencia[3], int(coincidencia[4]))
         if any(getattr(objeto, k) != v for k, v in datos.items()) or objeto.activa is not False:
             raise ValidationError('Los datos no coinciden con la clave automática.')
     else:

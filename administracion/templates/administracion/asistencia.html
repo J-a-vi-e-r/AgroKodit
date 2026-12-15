@@ -1,0 +1,61 @@
+{% extends 'administracion/base_jefe.html' %}
+{% load static %}
+{% block titulo %}Asistencia · {{ grupo.nombre }} - AgroKODIT{% endblock %}
+{% block contenido %}
+<div class="container jefe-page asistencia-page py-3">
+    <a class="volver-jefe" href="{% url 'jefe_cuadrilla' %}?cuadrilla={{ grupo.pk }}&amp;fecha={{ fecha|date:'Y-m-d' }}"><i class="bi bi-arrow-left"></i> Mis cuadrillas</a>
+    {% for mensaje in messages %}<div class="alert alert-success" role="status">{{ mensaje }}</div>{% endfor %}
+    <header class="mb-3">
+        <h1 class="h3 fw-bold">Asistencia · {{ grupo.nombre }}</h1>
+        <p class="text-muted mb-0">{{ grupo.cuartel.huerto.nombre }} · {{ grupo.cuartel.nombre }}</p>
+    </header>
+    <form method="get" class="agro-formulario fecha-asistencia mb-3">
+        <label for="fechaLista">Fecha</label>
+        <input class="form-control" id="fechaLista" type="date" name="fecha" required max="{{ hoy|date:'Y-m-d' }}" value="{{ fecha|date:'Y-m-d' }}">
+        <button class="btn btn-outline-success agro-boton">Consultar</button>
+    </form>
+    {% if not editable %}
+        <p role="status">{% if cerrada %}Jornada cerrada. Solo consulta.{% elif fecha != hoy %}Fecha anterior. Solo consulta.{% else %}Sin integrantes elegibles.{% endif %} Se muestran solo las marcas registradas.</p>
+    {% endif %}
+    <form method="post" action="{% url 'asistencia_jefe' grupo.pk %}?fecha={{ fecha|date:'Y-m-d' }}" id="listaAsistencia" class="agro-formulario">
+        {% if editable %}
+            {% csrf_token %}
+            <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
+            <input type="hidden" name="version" value="{{ version }}">
+        {% endif %}
+        <section class="agro-superficie">
+            <div class="cabecera-lista p-3">
+                <h2 class="h5 mb-0">{{ fecha|date:"l j F Y"|capfirst }}</h2>
+                {% include 'administracion/conteo_asistencia.html' %}
+                {% if editable %}<button type="button" id="todosPresentes" class="btn agro-boton btn-outline-success" hidden><i class="bi bi-check2-all"></i> Marcar todos presentes</button>{% endif %}
+            </div>
+            {% for fila in filas %}
+            <div class="fila-asistencia">
+                <div>
+                    <strong id="nombre{{ forloop.counter }}">{{ fila.nombre }}{% if fila.distintivo %} · …{{ fila.distintivo }}{% endif %}</strong>
+                    {% if fila.produccion %}<small class="aviso-produccion" {% if fila.estado != 'A' %}hidden{% endif %}>Ausente con producción registrada. Revisa la marca.</small>{% endif %}
+                </div>
+                {% if fila.editable %}
+                <div class="marcas" role="radiogroup" aria-labelledby="nombre{{ forloop.counter }}">
+                    {% for valor, texto in estados %}
+                    <label><input type="radio" name="{{ fila.campo }}" value="{{ valor }}" {% if fila.estado == valor %}checked{% endif %}>
+                        <span><i aria-hidden="true" class="bi bi-{% if valor == 'P' %}check-circle{% elif valor == 'A' %}x-circle{% else %}dash-circle{% endif %}"></i> {{ texto }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <span class="marca-leida" data-estado="{{ fila.estado }}">{{ fila.marca.get_estado_display }}{% if editable %} · Solo consulta{% endif %}</span>
+                {% endif %}
+            </div>
+            {% empty %}<p class="p-3">Sin marcaciones para esta fecha.</p>{% endfor %}
+        </section>
+        {% if editable %}
+        <footer class="guardar-lista">
+            <span role="status" id="estadoLista">Sin cambios pendientes</span>
+            <button class="btn btn-success agro-boton" type="submit">Guardar asistencia</button>
+        </footer>
+        <script defer src="{% static 'administracion/js/asistencia.js' %}"></script>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}

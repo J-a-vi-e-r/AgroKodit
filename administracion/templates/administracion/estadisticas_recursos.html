@@ -1,0 +1,5 @@
+{% load static %}
+{% if administrador_agrokodit and mostrar_estadisticas %}
+<link rel="stylesheet" href="{% static 'administracion/css/estadisticas.css' %}">
+<script defer src="{% static 'administracion/js/estadisticas.js' %}" data-estadisticas="{% url 'estadisticas' %}" data-hoy="{% now 'Y-m-d' %}"></script>
+{% endif %}

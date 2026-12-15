@@ -40,6 +40,8 @@ def asignar(request, rut):
                 formulario.add_error(None, 'No se pudo confirmar la asignación. Actualiza la lista antes de reintentar.')
                 status = 503
             else:
+                from .actividad import registrar
+                registrar(request.user, 'personal', 'asignar', trabajador.usuario_id, f'Cuadrilla {grupo.pk}')
                 messages.success(request, 'Asignación confirmada: {} · {}. Su historial se conserva.'.format(
                     grupo.nombre, grupo.cuartel.nombre))
                 return redirect(reverse('recursos_humanos') + '?asignacion=pendientes')
