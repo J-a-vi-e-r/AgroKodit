@@ -55,7 +55,16 @@ jobs:
             sleep 1
           done
           shell_mongo 'rs.initiate({_id:"agrolocal",members:[{_id:0,host:"localhost:27162"}]})'
-          shell_mongo 'assert.soon(()=>db.hello().isWritablePrimary,"Sin primario",60000)'
+          for i in {1..60}; do
+            if shell_mongo 'const estado = db.hello(); if (estado.setName !== "agrolocal" || !estado.isWritablePrimary) quit(1)'; then
+              break
+            fi
+            if [[ "$i" == 60 ]]; then echo 'La réplica no eligió primario' >&2; exit 1; fi
+            sleep 1
+          done
+          shell_mongo 'print("MongoDB " + db.version() + " / " + db.hello().setName)'
+          python --version
+          node --version
           python manage.py check
           python manage.py migrate --noinput
           python manage.py migrate --check
@@ -66,7 +75,7 @@ jobs:
           python -m gunicorn --env DJANGO_SETTINGS_MODULE=pruebas.settings_http agrokodit.wsgi:application --bind "127.0.0.1:$PORT" --workers 1 &
           servidor=$!
           get() {
-            curl -fsS --retry 8 --retry-connrefused --max-time 12 -H "Host: $AGROKODIT_HTTPS_HOST" -H "X-Forwarded-Proto: https" "$@"
+            curl -fsS --write-out '%{stderr}HTTP %{response_code} %{url_effective}\n' --retry 8 --retry-connrefused --max-time 12 -H "Host: $AGROKODIT_HTTPS_HOST" -H "X-Forwarded-Proto: https" "$@"
           }
           url="http://127.0.0.1:$PORT"
           get "$url/accounts/login/" | grep 'csrfmiddlewaretoken' >/dev/null
