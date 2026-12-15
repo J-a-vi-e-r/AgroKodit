@@ -1,0 +1,58 @@
+{% extends 'administracion/base.html' %}
+{% load static tz %}
+{% block titulo %}Registro de actividad · AgroKODIT{% endblock %}
+{% block clase_body %}agro-identidad{% endblock %}
+{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/actividad.css' %}">{% endblock %}
+{% block contenido %}
+<main class="container gestion-pagina actividad">
+    <header class="agro-cabecera">
+        <h1>Registro de actividad</h1>
+        <span><i class="bi bi-clock" aria-hidden="true"></i> Hora de Santiago</span>
+    </header>
+    <form class="agro-superficie" method="get" aria-label="Filtrar actividad">
+        {% for campo in filtros %}
+        <div>{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+            <button class="btn btn-success agro-boton" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Filtrar</button>
+            <a class="btn" href="{% url 'actividad' %}">Limpiar</a>
+        </div>
+    </form>
+    {% if fallo %}
+    <div class="alert alert-danger" role="alert">No pudimos consultar la actividad. <a href="" class="alert-link">Reintentar</a></div>
+    {% elif filtros.errors %}
+    <p role="alert">Revisa los filtros indicados.</p>
+    {% elif not pagina.object_list %}
+    <div class="agro-vacio">{% if filtrado %}No hay actividad con estos filtros.{% else %}Aún no hay actividad registrada.{% endif %}</div>
+    {% else %}
+    <section class="agro-superficie historial-actividad" aria-label="Actividad reciente">
+        <header><strong>{{ pagina.paginator.count }} evento{{ pagina.paginator.count|pluralize:"s" }}</strong>
+            <span>{{ pagina.start_index }}–{{ pagina.end_index }}</span></header>
+        {% localtime off %}
+        {% for evento in pagina %}
+        {% ifchanged evento.local.date %}<h2>{{ evento.local|date:"l j \d\e F \d\e Y"|capfirst }}</h2>{% endifchanged %}
+        <details>
+            <summary>
+                <time datetime="{{ evento.local|date:'c' }}">{{ evento.local|date:"H:i:s" }}</time>
+                <span><strong>{{ evento.titulo }}</strong><small>{{ evento.seccion }}</small></span>
+                <span>{{ evento.rol|default:"Sin información histórica" }}<small>Cuenta · {{ evento.responsable|slice:"-8:" }}</small></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="detalle-actividad">
+                {% if evento.detalle %}<p>{{ evento.detalle }}</p>{% endif %}
+                <p>Referencia de {{ evento.seccion|lower }} · {{ evento.entidad }}</p>
+                {% if evento.accion == "respuesta" %}<p>El servidor emitió la respuesta. No consta si se abrió o guardó el archivo.</p>{% endif %}
+                <a href="{% querystring responsable=evento.responsable pagina=None %}">Filtrar por cuenta {{ evento.responsable }}</a>
+            </div>
+        </details>
+        {% endfor %}
+        {% endlocaltime %}
+        <nav aria-label="Páginas del registro">
+            {% if pagina.has_previous %}<a href="{% querystring pagina=pagina.previous_page_number %}"><i class="bi bi-chevron-left" aria-hidden="true"></i> Anterior</a>{% endif %}
+            <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+            {% if pagina.has_next %}<a href="{% querystring pagina=pagina.next_page_number %}">Siguiente <i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% endif %}
+        </nav>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}

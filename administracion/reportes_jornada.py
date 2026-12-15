@@ -9,7 +9,9 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
 from django.utils import timezone
 
-from .models import ReporteJornada, JornadaCuadrilla, RegistroCosecha, BinCuadrilla, Trabajador
+from .models import ReporteJornada, JornadaCuadrilla, RegistroCosecha, TrazabilidadCosecha, Trabajador
+from .services import identificador_offline
+from . import trazabilidad
 from .permisos import es_planillera, es_administrador_lectura as es_administrador
 from .servicios_cuadrillas import cerrar_jornada, resumen_jornada
 
@@ -26,7 +28,9 @@ def comprobar_esquema():
         raise ValidationError('Los reportes aún no están activados. El cierre actual sigue disponible.')
     tabla = ReporteJornada._meta.db_table
     if tabla not in connection.introspection.table_names():
-        raise ValidationError('Primero aplica y verifica 0018 en el entorno autorizado.')
+        raise ValidationError('Falta la colección de reportes. Verifica las migraciones del entorno.')
+    if connection.vendor == 'mongodb':
+        return trazabilidad.comprobar_indice_uuid(connection, tabla, 'jornada_id')
     if connection.vendor == 'djongo':
         esquema = connection.connection['__schema__'].find_one({'name': tabla})
         if not esquema or any(esquema.get('fields', {}).get(f.column, {}).get('type_code') != f.db_type(connection)
@@ -59,34 +63,39 @@ def construir_instantanea(jornada, resumen=None):
     """Solo leer: los importes proceden del servicio existente, sin guardar pagos."""
     resumen = resumen or resumen_jornada(jornada)
     registros = list(RegistroCosecha.objects.filter(jornada_cuadrilla_id=jornada.pk))
-    personas = {t.pk: t for t in Trabajador.objects.filter(pk__in=list({r.trabajador_id for r in registros}))}
+    nombres = {f['trabajador_id']: f['nombre'] for f in resumen['reparto']}
+    personas = dict(Trabajador.objects.filter(pk__in=list(nombres)).values_list('pk', 'qr_uuid'))
+    autores = {}
+    if registros and trazabilidad.habilitada():
+        autores = dict(TrazabilidadCosecha.objects.filter(
+            entrega_uuid__in=[r.entrega_uuid for r in registros], estado='CONFIRMADO'
+        ).values_list('entrega_uuid', 'planillera_identificador'))
     cuadrilla = jornada.cuadrilla
     cuartel = cuadrilla.cuartel
-    huerto = cuartel.huerto
     entregas = []
     for registro in sorted(registros, key=lambda r: str(r.entrega_uuid)):
         if not Decimal(str(registro.cantidad)).is_finite() or registro.cantidad <= 0:
             raise ValidationError('Hay cantidades históricas por revisar; no se puede confirmar el reporte.')
-        trabajador = personas[registro.trabajador_id]
-        entregas.append({'uuid': str(registro.entrega_uuid), 'trabajador_qr': str(trabajador.qr_uuid),
-            'nombre': trabajador.usuario.get_full_name() or 'Nombre no disponible', 'fecha': registro.fecha.isoformat(),
+        entregas.append({'uuid': str(registro.entrega_uuid), 'trabajador_qr': str(personas[registro.trabajador_id]),
+            'planillera_id': autores.get(registro.entrega_uuid),
+            'nombre': nombres[registro.trabajador_id], 'fecha': registro.fecha.isoformat(),
             'capturada_en': registro.registrada_en.isoformat() if registro.registrada_en else None,
-            'cuartel_id': registro.cuartel_id, 'cantidad': str(registro.cantidad),
+            'cuartel_id': identificador_offline(registro.cuartel_id), 'cantidad': str(registro.cantidad),
             'unidad': registro.unidad_aplicada, 'tarifa': registro.tarifa_aplicada})
-    reparto = [{'trabajador_qr': str(personas[f['trabajador_id']].qr_uuid),
-                'nombre': personas[f['trabajador_id']].usuario.get_full_name() or 'Nombre no disponible',
+    reparto = [{'trabajador_qr': str(personas[f['trabajador_id']]),
+                'nombre': f['nombre'],
                 'monto': str(f['monto']), 'pendientes_tarifa': f['pendientes_tarifa'],
                 'unidades': [{'unidad': u['unidad'], 'cantidad': str(u['cantidad'])}
                              for u in sorted(f['unidades'], key=lambda u: u['unidad'] or '')]}
                for f in resumen['reparto']]
     bines = [{'uuid': str(b.pk), 'registrada_en': b.registrada_en.isoformat(),
-              'planillera_id': b.planillera_id, 'tarifa': b.tarifa_aplicada}
-             for b in sorted(BinCuadrilla.objects.filter(jornada_id=jornada.pk), key=lambda b: str(b.pk))]
+              'planillera_id': identificador_offline(b.planillera_id), 'ubicacion': b.ubicacion_historica,
+              'tarifa': b.tarifa_aplicada}
+             for b in sorted(resumen['bines'], key=lambda b: str(b.pk))]
     return {'version': 1, 'jornada': str(jornada.pk), 'fecha': jornada.fecha.isoformat(), 'zona_horaria': 'America/Santiago',
         'cuadrilla': {'uuid': str(cuadrilla.pk), 'nombre': cuadrilla.nombre}, 'modalidad': jornada.modalidad_pago,
         # Esta ubicación se conoce al cierre; no inventar ubicaciones de captura desconocidas.
-        'ubicacion_al_cierre': {'predio_id': huerto.predio_id, 'predio': huerto.predio.nombre,
-            'huerto_id': huerto.pk, 'huerto': huerto.nombre, 'cuartel_id': cuartel.pk, 'cuartel': cuartel.nombre},
+        'ubicacion_al_cierre': trazabilidad.ubicacion_capturada(cuartel),
         'entregas': entregas, 'bines': bines, 'reparto': reparto,
         'total': str(resumen['total'] if resumen['colectiva'] else resumen['total_individual']),
         'entregas_registradas': len(entregas), 'trabajadores_con_entregas': len(personas),
@@ -101,7 +110,7 @@ def preparar_revision(usuario, jornada_id):
     if jornada.fecha != timezone.localdate():
         raise ValidationError('El cierre actual solo permite finalizar la jornada de hoy. Las anteriores requieren revisión.')
     datos = construir_instantanea(jornada)
-    token = signing.dumps({'jornada': str(jornada.pk), 'usuario': usuario.pk,
+    token = signing.dumps({'jornada': str(jornada.pk), 'usuario': identificador_offline(usuario.pk),
                            'huella': _huella(_canonical(datos))}, salt=SAL_REVISION, compress=True)
     return jornada, datos, token
 
@@ -122,6 +131,7 @@ def datos_reporte(reporte):
     jornada = reporte.jornada
     if (not jornada.cerrada_en or datos.get('jornada') != str(jornada.pk)
             or datos.get('cerrada_en') != jornada.cerrada_en.isoformat()
+            or ('responsable_id' in datos and datos['responsable_id'] != identificador_offline(reporte.responsable_id))
             or reporte.responsable_id != jornada.cerrada_por_id):
         raise ValidationError('El reporte no corresponde a un cierre confirmado; requiere revisión.')
     return datos
@@ -155,14 +165,14 @@ def finalizar_con_reporte(*, usuario, jornada_id, token, confirmado, pendientes_
         revision = signing.loads(token, salt=SAL_REVISION, max_age=300)
     except (signing.BadSignature, TypeError, ValueError):
         raise ValidationError('La confirmación venció. Revisa de nuevo el resumen antes de cerrar.')
-    if not isinstance(revision, dict) or revision.get('usuario') != usuario.pk or revision.get('jornada') != str(jornada.pk):
+    if not isinstance(revision, dict) or revision.get('usuario') != identificador_offline(usuario.pk) or revision.get('jornada') != str(jornada.pk):
         raise PermissionDenied
 
     def guardar_instantanea(actual, resumen, momento):
         datos = construir_instantanea(actual, resumen)
         if revision.get('huella') != _huella(_canonical(datos)):
             raise ValidationError('Cambió la producción desde la revisión. Abre otra vez la confirmación.')
-        datos.update(cerrada_en=momento.isoformat(), responsable_id=usuario.pk,
+        datos.update(cerrada_en=momento.isoformat(), responsable_id=identificador_offline(usuario.pk),
                      responsable=usuario.get_full_name() or 'Planillera responsable')
         texto = _canonical(datos)
         if len(texto.encode('utf-8')) > 12000000:
@@ -182,43 +192,94 @@ def finalizar_con_reporte(*, usuario, jornada_id, token, confirmado, pendientes_
     return reporte
 
 
+def observacion_reporte(usuario, reporte):
+    """Complemento privado para jefe asignado o administrador, fuera del PDF compartido."""
+    from .observaciones import complemento
+    datos_reporte(reporte)
+    return complemento(usuario, reporte.jornada)
+
+
 def puede_consultar(usuario, reporte):
     return usuario.is_authenticated and usuario.is_active and (es_administrador(usuario) or
         (es_planillera(usuario) and reporte.responsable_id == usuario.pk))
 
 
-def generar_pdf(datos, preliminar=False):
+def lugar_captura(fila, autores, lugares):
+    clave = str(fila['uuid'])
+    lugar = lugares.get(clave)
+    if isinstance(lugar, str):
+        try:
+            lugar = json.loads(lugar)
+        except ValueError:
+            return None
+    if not isinstance(lugar, dict) or not fila.get('planillera_id'):
+        return None
+    if str(autores.get(clave)) != str(fila['planillera_id']):
+        return None
+    if fila.get('cuartel_id') and str(lugar.get('cuartel_id')) != str(fila['cuartel_id']):
+        return None
+    return {k: lugar.get(k) for k in ("predio", "huerto", "cuartel")}
+
+
+def generar_pdf(datos, preliminar=False, *, planillera=None):
     """PDF de texto paginado en español, sin programas externos ni dependencias nuevas."""
+    import uuid
     from textwrap import wrap
-    from pytz import timezone as zona_horaria
+    from .presentacion_jornada import cronologia, descripcion, ubicacion
+    from zoneinfo import ZoneInfo as zona_horaria
     from django.utils.dateparse import parse_datetime
     from .templatetags.presentacion import moneda_cl, cantidad_cl, unidad_cosecha
     zona_chile = zona_horaria('America/Santiago')
     def horario_chile(valor):
+        if not valor:
+            return 'Sin hora'
         return timezone.localtime(parse_datetime(valor), zona_chile).strftime('%d/%m/%Y %H:%M:%S')
+    lugares = set()
+    def permitida(fila):
+        return planillera is None or str(fila.get('planillera_id')) == str(planillera.pk)
+    lugares.update(ubicacion(b.get('ubicacion')) for b in datos['bines'] if permitida(b))
+    filas = [f for f in datos['entregas'] if permitida(f)]
+    autores, trazas = {}, {}
+    if filas and trazabilidad.habilitada():
+        from .models import TrazabilidadCosecha
+        for clave, autor, lugar in TrazabilidadCosecha.objects.filter(
+            entrega_uuid__in=[f['uuid'] for f in filas], estado='CONFIRMADO'
+        ).values_list('entrega_uuid', 'planillera_identificador', 'ubicacion_historica'):
+            autores[str(clave)] = autor
+            trazas[str(clave)] = lugar
+    lugares.update(ubicacion(lugar_captura(f, autores, trazas)) for f in filas)
     titulo = 'AgroKODIT - Producción ' + ('PRELIMINAR' if preliminar else 'CONFIRMADA')
     lineas = [titulo, 'Fecha: ' + datos['fecha'], 'Cuadrilla: ' + datos['cuadrilla']['nombre'],
-        'Ubicación al cierre: ' + ' / '.join(datos['ubicacion_al_cierre'][k] for k in ('predio', 'huerto', 'cuartel')),
+        descripcion(lugares, None if preliminar else datos.get('ubicacion_al_cierre')),
         'Modalidad: ' + ('Colectivo por bin' if datos['modalidad'] == 'COLECTIVO_BIN' else 'Individual por entregas'), 'Horario de Chile (America/Santiago)',
-        f"Entregas: {datos['entregas_registradas']} | Trabajadores: {datos['trabajadores_con_entregas']} | Bines: {len(datos['bines'])}",
-        ('Reparto provisional: ' if preliminar and datos['modalidad'] == 'COLECTIVO_BIN' else 'Ganancia confirmada: ') + moneda_cl(datos['total']),
-        'Las ganancias no acreditan un pago realizado. Los bines individuales no añaden otro pago.', '', 'TRABAJADORES']
-    for fila in datos['reparto']:
-        unidades = ' / '.join(cantidad_cl(u['cantidad']) + ' ' + unidad_cosecha(u['unidad'], u['cantidad']) for u in fila['unidades'])
-        lineas.append(f"{fila['nombre']} | {unidades} | {moneda_cl(fila['monto'])}" +
-                      (' + tarifa por confirmar' if fila['pendientes_tarifa'] else ''))
-    lineas += ['', 'ENTREGAS Y TARIFAS HISTÓRICAS']
-    for fila in datos['entregas']:
+        f"Entregas: {datos['entregas_registradas']} | Trabajadores: {datos['trabajadores_con_entregas']} | Bines: {len(datos['bines'])}"]
+    economico = planillera is None
+    if economico:
+        lineas += [('Reparto provisional: ' if preliminar and datos['modalidad'] == 'COLECTIVO_BIN' else 'Ganancia confirmada: ') + moneda_cl(datos['total']),
+                   'Las ganancias no acreditan un pago realizado. Los bines individuales no añaden otro pago.', '', 'TRABAJADORES']
+        for fila in datos['reparto']:
+            unidades = ' / '.join(cantidad_cl(u['cantidad']) + ' ' + unidad_cosecha(u['unidad'], u['cantidad']) for u in fila['unidades'])
+            lineas.append(f"{fila['nombre']} | {unidades} | {moneda_cl(fila['monto'])}" +
+                          (' + tarifa por confirmar' if fila['pendientes_tarifa'] else ''))
+        lineas += ['', 'ENTREGAS Y TARIFAS HISTÓRICAS']
+    else:
+        autor = identificador_offline(planillera.pk)
+        lineas += ['', 'Totales de jornada. Solo se detallan registros propios con autoría comprobada.', 'ENTREGAS']
+    for fila in cronologia(datos['entregas'], 'capturada_en'):
+        if not economico and fila.get('planillera_id') != autor:
+            continue
         hora = 'Hora desconocida'
         if fila['capturada_en']:
             hora = timezone.localtime(parse_datetime(fila['capturada_en']), zona_chile).strftime('%H:%M:%S')
         lineas.append(f"{fila['fecha']} {hora} | {fila['nombre']} | {cantidad_cl(fila['cantidad'])} " +
-            unidad_cosecha(fila['unidad'], fila['cantidad']) + ' | Tarifa: ' + moneda_cl(fila['tarifa']))
+            unidad_cosecha(fila['unidad'], fila['cantidad']) + (' | Tarifa: ' + moneda_cl(fila['tarifa']) if economico else ''))
     lineas += ['', 'BINES COMPLETADOS']
-    for bin in datos['bines']:
-        lineas.append(horario_chile(bin['registrada_en']) + ' | 1 bin | ' +
-            (moneda_cl(bin['tarifa']) if datos['modalidad'] == 'COLECTIVO_BIN' else 'Solo producción'))
-    if datos['pendientes_tarifa']:
+    for bin in cronologia(datos['bines'], 'registrada_en'):
+        if not economico and bin.get('planillera_id') != autor:
+            continue
+        detalle = moneda_cl(bin['tarifa']) if economico and datos['modalidad'] == 'COLECTIVO_BIN' else 'Solo producción'
+        lineas.append(horario_chile(bin['registrada_en']) + ' | 1 bin | ' + detalle)
+    if economico and datos['pendientes_tarifa']:
         lineas += ['', 'Hay tarifas históricas desconocidas: no se inventaron sus importes.']
     if preliminar:
         lineas += ['', 'PRELIMINAR: consultar este documento no cierra la jornada.']

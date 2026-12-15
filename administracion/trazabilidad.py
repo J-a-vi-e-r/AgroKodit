@@ -7,6 +7,23 @@ from django.db import connection
 from django.core.exceptions import ValidationError
 from django.utils.dateparse import parse_datetime
 from .models import TrazabilidadCosecha
+from .services import identificador_offline
+
+
+def comprobar_indice_uuid(conexion, tabla, campo):
+    # El backend oficial almacena UUID como texto y filtra el índice por tipo BSON.
+    indices = conexion.database[tabla].index_information().values()
+    if not any(i.get('unique') and i.get('key') == [(campo, 1)] and not i.get('sparse')
+               and i.get('partialFilterExpression') in (None, {campo: {'$type': 'string'}})
+               for i in indices):
+        raise ValidationError(f'Falta el índice único de {tabla}.{campo} para UUID.')
+
+
+def ubicacion_capturada(cuartel):
+    huerto = cuartel.huerto
+    return {'predio_id': identificador_offline(huerto.predio_id), 'predio': huerto.predio.nombre,
+            'huerto_id': identificador_offline(huerto.pk), 'huerto': huerto.nombre,
+            'cuartel_id': identificador_offline(cuartel.pk), 'cuartel': cuartel.nombre}
 
 
 def habilitada():
@@ -19,7 +36,9 @@ def comprobar_esquema():
         return
     tabla = TrazabilidadCosecha._meta.db_table
     if tabla not in connection.introspection.table_names():
-        raise ValidationError('Falta aplicar y verificar 0016 antes de activar la trazabilidad.')
+        raise ValidationError('Falta la colección de trazabilidad. Verifica las migraciones del entorno.')
+    if connection.vendor == 'mongodb':
+        return comprobar_indice_uuid(connection, tabla, 'entrega_uuid')
     if connection.vendor == 'djongo':
         esquema = connection.connection['__schema__'].find_one({'name': tabla})
         if not esquema or any(esquema.get('fields', {}).get(campo.column, {}).get('type_code') != campo.db_type(connection)
@@ -49,21 +68,18 @@ def recepcion_reanudable(trabajador, clave, momento):
 def guardar(registro, usuario, instantanea=None, recibida_en=None):
     if not habilitada():
         return
-    if TrazabilidadCosecha.objects.filter(pk=registro.entrega_uuid).exists():
-        anterior = TrazabilidadCosecha.objects.get(pk=registro.entrega_uuid)
+    anterior = TrazabilidadCosecha.objects.filter(pk=registro.entrega_uuid).first()
+    if anterior:
         datos = json.loads(anterior.ubicacion_historica)
-        if parse_datetime(datos['capturada_en']) != registro.registrada_en or datos.get('trabajador_qr') != str(registro.trabajador.qr_uuid) or anterior.planillera_identificador != usuario.pk or datos.get('cantidad') != registro.cantidad or datos.get('tarifa') != registro.tarifa_aplicada or datos.get('unidad') != registro.unidad_aplicada or datos.get('cuartel_id') != registro.cuartel_id:
+        if parse_datetime(datos['capturada_en']) != registro.registrada_en or datos.get('trabajador_qr') != str(registro.trabajador.qr_uuid) or anterior.planillera_identificador != identificador_offline(usuario.pk) or datos.get('cantidad') != registro.cantidad or datos.get('tarifa') != registro.tarifa_aplicada or datos.get('unidad') != registro.unidad_aplicada or datos.get('cuartel_id') != identificador_offline(registro.cuartel_id):
             raise ValidationError('Existe una recepción incompleta con este UUID. Conserva la entrega para revisión.')
         return  # Un reintento nunca cambia la hora de recepción ni la autoría.
-    cuartel = registro.cuartel
     if instantanea is None:
-        ubicacion = {'predio_id': cuartel.huerto.predio_id, 'predio': cuartel.huerto.predio.nombre,
-                     'huerto_id': cuartel.huerto_id, 'huerto': cuartel.huerto.nombre,
-                     'cuartel_id': cuartel.pk, 'cuartel': cuartel.nombre}
+        ubicacion = ubicacion_capturada(registro.cuartel)
     else:
         ubicacion = {campo: instantanea.get(campo) for campo in ('predio_id', 'predio', 'huerto_id', 'huerto', 'cuartel_id', 'cuartel')}
     ubicacion.update(capturada_en=registro.registrada_en.isoformat(), trabajador_qr=str(registro.trabajador.qr_uuid), cantidad=registro.cantidad, tarifa=registro.tarifa_aplicada, unidad=registro.unidad_aplicada,
                      jornada_id=str(registro.jornada_cuadrilla_id) if registro.jornada_cuadrilla_id else None,
                      cuadrilla_id=str(registro.jornada_cuadrilla.cuadrilla_id) if registro.jornada_cuadrilla_id else None)
     TrazabilidadCosecha.objects.create(entrega_uuid=registro.entrega_uuid, recibida_en=recibida_en or timezone.now(), estado='RECIBIDO',
-        planillera_identificador=usuario.pk, ubicacion_historica=json.dumps(ubicacion, ensure_ascii=False))
+        planillera_identificador=identificador_offline(usuario.pk), ubicacion_historica=json.dumps(ubicacion, ensure_ascii=False))

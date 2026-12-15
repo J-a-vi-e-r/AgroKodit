@@ -1,3 +1,4 @@
+from bson import ObjectId
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from .models import Predio, Huerto, Trabajador, Cuartel, Cuadrilla, AsignacionJefeCuadrilla
@@ -20,9 +21,11 @@ from django.views.decorators.cache import never_cache
 from django.db import DatabaseError, IntegrityError
 from django.views.decorators.debug import sensitive_post_parameters
 from .services import registrar_cosecha
+from . import actividad
 from .control_entregas import intervalo_minimo
 from .integridad import (PredioValidadoForm, CrearHuertoForm, EditarHuertoForm,
-                        CuartelValidadoForm, TarifaHuertoForm, eliminar_geografico, obtener_geografico)
+                        CuartelValidadoForm, TarifaHuertoForm, convertir_clave_geografica,
+                        eliminar_geografico, obtener_geografico)
 from .reportes_jornada import habilitados as reportes_habilitados
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -55,6 +58,8 @@ def inicio(request):
             formulario = TarifaHuertoForm(request.POST, instance=huerto_editar)
             if formulario.is_valid():
                 formulario.save()
+                if actividad.activa() and formulario.has_changed():
+                    actividad.registrar(request.user, 'tarifas', 'tarifa', formulario.instance.pk)
                 messages.success(request, 'Configuración actualizada. Las tarifas de entregas anteriores se conservan.')
             else:
                 _avisar_validacion(request, formulario)
@@ -165,10 +170,13 @@ def historial_temporero(request):
 
 @login_required
 @require_http_methods(['GET', 'POST'])
+@never_cache
 def planillera(request):
     if not es_planillera(request.user):
         raise PermissionDenied('Solo Planillera/o puede acceder a este panel.')
     accion = request.POST.get('accion', '')
+    from django.utils import timezone
+    fecha_formulario = request.POST.get('fecha_operativa')
     es_cuadrilla = accion in ('bin', 'cerrar')
     respuesta_json = request.headers.get('X-Requested-With') == 'XMLHttpRequest' and not es_cuadrilla
     error_registro = None
@@ -178,13 +186,15 @@ def planillera(request):
         cuadrilla = formulario_bin.cleaned_data['cuadrilla']
         try:
             if accion == 'bin':
-                _, creado = registrar_bin(usuario=request.user, cuadrilla_id=cuadrilla.pk, entrega_uuid=formulario_bin.cleaned_data['entrega_uuid'])
+                _, creado = registrar_bin(usuario=request.user, cuadrilla_id=cuadrilla.pk, entrega_uuid=formulario_bin.cleaned_data['entrega_uuid'],
+                                         fecha_operativa=fecha_formulario)
                 mensaje = 'Bin registrado.' if creado else 'El bin ya estaba registrado; no se duplicó.'
             else:
                 if reportes_habilitados():
                     raise ValidationError('Utiliza Finalizar jornada para revisar y conservar el reporte del cierre.')
-                jornada = cerrar_jornada(usuario=request.user, cuadrilla_id=cuadrilla.pk, confirmado=formulario_bin.cleaned_data['confirmar'])
-                mensaje = 'Cierre confirmado. El reparto de hoy ya no es provisional.' if jornada.modalidad_pago == 'COLECTIVO_BIN' else 'Producción cerrada. Los bines no generan un pago adicional.'
+                jornada = cerrar_jornada(usuario=request.user, cuadrilla_id=cuadrilla.pk, confirmado=formulario_bin.cleaned_data['confirmar'],
+                                           fecha_operativa=fecha_formulario)
+                mensaje = 'Jornada cerrada. No se admitirán nuevas entregas ni bines.'
         except ValidationError as error:
             formulario_bin.add_error(None, error)
         else:
@@ -212,7 +222,7 @@ def planillera(request):
                 usuario=request.user, trabajador_rut=formulario.cleaned_data['trabajador'].pk,
                 cantidad=formulario.cleaned_data['cantidad'],
                 entrega_uuid=formulario.cleaned_data['entrega_uuid'],
-                trabajador_qr=formulario.cleaned_data.get('trabajador_qr'),
+                trabajador_qr=formulario.cleaned_data.get('trabajador_qr'), fecha_operativa=fecha_formulario,
             )
         except ValidationError as error:
             formulario.add_error(None, error)
@@ -221,7 +231,7 @@ def planillera(request):
             detalle = '1 capacho' if registro.unidad_aplicada == 'CAPACHO' else f'{registro.cantidad:g} {registro.get_unidad_aplicada_display()}'
             mensaje = f'Entrega registrada: {detalle}'
             if registro.jornada_cuadrilla_id and registro.jornada_cuadrilla.modalidad_pago == 'COLECTIVO_BIN':
-                mensaje += ' como aporte a cuadrilla, sin pago individual adicional.'
+                mensaje += ' como aporte a cuadrilla.'
             if respuesta_json:
                 return JsonResponse({'confirmado': str(registro.entrega_uuid), 'creado': creado,
                                      'mensaje': mensaje if creado else 'Esta entrega ya estaba registrada. No se duplicó.',
@@ -254,7 +264,11 @@ def planillera(request):
     # Reutilizar relaciones durante esta petición, sin cachear autorizaciones entre sesiones.
     formulario.fields['trabajador'].queryset = formulario.fields['trabajador'].queryset.prefetch_related(
         'usuario', 'cuartel_asignado__huerto__predio')
-    modalidades = datos_modalidad_lote(formulario.fields['trabajador'].queryset)
+    modalidades = datos_modalidad_lote(formulario.fields['trabajador'].queryset, request.user)
+    excluidos = [pk for pk, datos in modalidades.items() if datos is None]
+    if excluidos:
+        campo = formulario.fields['trabajador']
+        campo.queryset = campo.queryset.exclude(pk__in=excluidos)
     datos_trabajadores = {}
     for trabajador in formulario.fields['trabajador'].queryset:
         cuartel = trabajador.cuartel_asignado
@@ -266,7 +280,6 @@ def planillera(request):
             'ultima': trabajador.ultima_entrega_en.isoformat() if trabajador.ultima_entrega_en else None,
             'unidad': cuartel.huerto.get_tipo_unidad_display() if cuartel else '',
             'tipo_unidad': cuartel.huerto.tipo_unidad if cuartel else '',
-            'tarifa': cuartel.huerto.tarifa_pago if cuartel else None,
         }
         datos_trabajadores[trabajador.pk].update(modalidades.get(trabajador.pk, {}))
     formulario_bin.fields['cuadrilla'].queryset = formulario_bin.fields['cuadrilla'].queryset.prefetch_related(
@@ -276,10 +289,11 @@ def planillera(request):
     seleccionada = next((cuadrilla for cuadrilla in asignadas if str(cuadrilla.pk) == seleccion), asignadas[0] if asignadas else None)
     if not formulario_bin.is_bound and seleccionada:
         formulario_bin.initial['cuadrilla'] = seleccionada.pk
-    resumen = resumen_jornada(obtener_jornada(seleccionada), seleccionada.modalidad_pago) if seleccionada else resumen_jornada(None)
+    resumen = _resumen_operativo(seleccionada)
     return render(request, 'administracion/planillera.html', {
         'formulario': formulario, 'datos_trabajadores': datos_trabajadores, 'intervalo_segundos': intervalo_minimo(),
-        'formulario_bin': formulario_bin, 'resumen_cuadrilla': resumen, 'cuadrilla_actual': seleccionada,
+        'fecha_operativa': timezone.localdate(),
+        'formulario_bin': formulario_bin, 'resumen_cuadrilla': resumen, 'cuadrilla_actual': seleccionada, 'grupos_registro': asignadas,
         'reportes_preparados': reportes_habilitados(),
         'pestana_cuadrillas': es_cuadrilla or request.GET.get('pestana') == 'cuadrillas',
     })
@@ -289,13 +303,82 @@ def planillera(request):
 @require_http_methods(['GET'])
 @never_cache
 def resumen_cuadrilla_planillera(request, cuadrilla_id):
+    if not es_planillera(request.user):
+        raise PermissionDenied
     from django.template.loader import render_to_string
     cuadrilla = cuadrillas_asignadas(request.user).filter(pk=cuadrilla_id).first()
     if cuadrilla is None:
         raise PermissionDenied
-    contexto = {'resumen_cuadrilla': resumen_jornada(obtener_jornada(cuadrilla), cuadrilla.modalidad_pago)}
+    contexto = {'resumen_cuadrilla': _resumen_operativo(cuadrilla)}
     return JsonResponse({'indicadores': render_to_string('administracion/indicadores_cuadrilla.html', contexto),
                          'detalle': render_to_string('administracion/detalle_cuadrilla.html', contexto)})
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET'])
+def registros_planillera(request):
+    """Actividad confirmada por autor. Una asignación actual nunca prueba autoría."""
+    from datetime import date
+    from django.utils import timezone
+    from . import trazabilidad
+    from .models import BinCuadrilla, JornadaCuadrilla, RegistroCosecha, TrazabilidadCosecha
+    from .services import identificador_offline
+    from .servicios_cuadrillas import trabajadores_de_aportes
+    from .templatetags.presentacion import cantidad_cl, unidad_cosecha
+
+    if not es_planillera(request.user):
+        raise PermissionDenied
+    hoy = timezone.localdate()
+    try:
+        fecha = date.fromisoformat(request.GET.get('fecha', hoy.isoformat()))
+        if fecha > hoy:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({'error': 'Elige una fecha válida hasta hoy.'}, status=400)
+
+    grupos = {g.pk: g.nombre for g in cuadrillas_asignadas(request.user)}
+    jornadas = {j.pk: j.cuadrilla_id for j in JornadaCuadrilla.objects.filter(
+        fecha=fecha, cuadrilla_id__in=list(grupos))}
+    filas = []
+
+    def agregar(hora, jornada, persona, cantidad):
+        grupo = jornadas.get(jornada)
+        filas.append({'hora': timezone.localtime(hora).strftime('%H:%M:%S') if hora else '',
+                      'grupo': str(grupo) if grupo else '', 'nombre': grupos.get(grupo, 'Sin cuadrilla'),
+                      'persona': persona, 'cantidad': cantidad})
+
+    for b in BinCuadrilla.objects.filter(jornada_id__in=list(jornadas), planillera=request.user):
+        agregar(b.registrada_en, b.jornada_id, '', '1 bin')
+
+    if trazabilidad.habilitada():
+        entregas = list(RegistroCosecha.objects.filter(fecha=fecha).only(
+            'entrega_uuid', 'trabajador_id', 'cantidad', 'unidad_aplicada', 'registrada_en', 'jornada_cuadrilla_id'))
+        autor = identificador_offline(request.user.pk)
+        ids = {clave for clave, usuario in TrazabilidadCosecha.objects.filter(
+            entrega_uuid__in=[r.entrega_uuid for r in entregas], estado='CONFIRMADO'
+        ).values_list('entrega_uuid', 'planillera_identificador') if usuario == autor}
+        propias = [r for r in entregas if r.entrega_uuid in ids and
+                   (not r.jornada_cuadrilla_id or r.jornada_cuadrilla_id in jornadas)]
+        personas = trabajadores_de_aportes({r.trabajador_id for r in propias})
+        for r in propias:
+            nombre = personas[r.trabajador_id].usuario.get_full_name() or 'Nombre no disponible'
+            unidad = unidad_cosecha(r.unidad_aplicada, r.cantidad) if r.unidad_aplicada else 'sin unidad histórica'
+            agregar(r.registrada_en, r.jornada_cuadrilla_id, nombre, f'{cantidad_cl(r.cantidad)} {unidad}')
+    filas.sort(key=lambda f: f['hora'], reverse=True)
+    return JsonResponse({'filas': filas, 'trazabilidad': trazabilidad.habilitada()})
+
+
+def _resumen_operativo(cuadrilla):
+    jornada = obtener_jornada(cuadrilla) if cuadrilla else None
+    datos = resumen_jornada(jornada, cuadrilla.modalidad_pago) if cuadrilla else resumen_jornada(None)
+    salida = {k: datos[k] for k in ('cantidad_entregas', 'trabajadores_con_entregas',
+                                    'cantidad_bines', 'cerrada', 'colectiva')}
+    salida['jornada'] = {'pk': jornada.pk} if jornada else None
+    filas = [{k: r[k] for k in ('uuid', 'nombre', 'cantidad', 'unidad', 'hora')} for r in datos['registros']]
+    filas.extend({'hora': b.registrada_en, 'uuid': str(b.pk), 'bin': True} for b in datos['bines'])
+    salida['operaciones'] = sorted(filas, key=lambda r: (bool(r['hora']), r['hora'], r['uuid']), reverse=True)
+    return salida
 
 
 def _contexto_formulario_cuadrilla(formulario, instancia=None):
@@ -378,7 +461,9 @@ def gestion_cuadrillas(request, cuadrilla_id=None):
                       'miembros': miembros.get(cuadrilla.pk, [])})
     # La creación siempre tiene su propio formulario; editar nunca sustituye su contenido.
     creacion = _contexto_formulario_cuadrilla(CuadrillaForm(datos_lectura=formulario.datos_lectura) if instancia else formulario)
+    from .observaciones import activas
     return render(request, 'administracion/cuadrillas.html', {
+        'observaciones_activas': activas(),
         'formulario': formulario, 'cuadrilla_editada': instancia, 'filas_cuadrillas': filas,
         'creacion': creacion,
         'edicion': _contexto_formulario_cuadrilla(formulario, instancia) if instancia else None,
@@ -738,6 +823,7 @@ def crear_predio(request):
     formulario = PredioValidadoForm(request.POST)
     if formulario.is_valid():
         formulario.save()
+        actividad.registrar(request.user, 'predios', 'crear', formulario.instance.pk)
         messages.success(request, '✓ Creado: Predio registrado.')
     else:
         return lista_predios(request, formulario, status=400)
@@ -751,6 +837,8 @@ def editar_predio(request, predio_id):
         formulario = PredioValidadoForm(request.POST, instance=predio)
         if formulario.is_valid():
             formulario.save()
+            if actividad.activa() and formulario.has_changed():
+                actividad.registrar(request.user, 'predios', 'editar', formulario.instance.pk)
         else:
             _avisar_validacion(request, formulario)
 
@@ -793,6 +881,7 @@ def crear_huerto(request):
     formulario = CrearHuertoForm(datos)
     if formulario.is_valid():
         formulario.save()
+        actividad.registrar(request.user, 'huertos', 'crear', formulario.instance.pk)
         messages.success(request, '✓ Creado: Huerto registrado.')
     else:
         return lista_huertos(request, formulario, status=400)
@@ -806,6 +895,8 @@ def editar_huerto(request, huerto_id):
         formulario = EditarHuertoForm(request.POST, instance=huerto)
         if formulario.is_valid():
             formulario.save()
+            if actividad.activa() and formulario.has_changed():
+                actividad.registrar(request.user, 'huertos', 'editar', formulario.instance.pk)
         else:
             _avisar_validacion(request, formulario)
 
@@ -840,6 +931,7 @@ def cuarteles(request):
         formulario = CuartelValidadoForm(datos)
         if formulario.is_valid():
             formulario.save()
+            actividad.registrar(request.user, 'cuarteles', 'crear', formulario.instance.pk)
             messages.success(request, '✓ Creado: Cuartel registrado.')
             return redirect('cuarteles')
     
@@ -865,6 +957,8 @@ def editar_cuartel(request, cuartel_id):
         formulario = CuartelValidadoForm(datos, instance=cuartel)
         if formulario.is_valid():
             formulario.save()
+            if actividad.activa() and formulario.has_changed():
+                actividad.registrar(request.user, 'cuarteles', 'editar', formulario.instance.pk)
         else:
             _avisar_validacion(request, formulario)
     return redirect('cuarteles')
@@ -887,6 +981,7 @@ def _avisar_validacion(request, formulario):
 def _eliminar_sin_cascada(request, objeto, notificar=True):
     try:
         eliminar_geografico(usuario=request.user, objeto=objeto)
+        actividad.registrar(request.user, actividad.GEOGRAFIA[type(objeto)], 'eliminar', objeto.pk)
     except ValidationError as error:
         if notificar:
             for mensaje in error.messages:
@@ -898,28 +993,32 @@ def _eliminar_sin_cascada(request, objeto, notificar=True):
             messages.error(request, mensaje)
         return {'estado': 503, 'mensaje': mensaje}
 
+def _opciones_geograficas(filas):
+    opciones = list(filas)
+    for opcion in opciones:
+        if isinstance(opcion['id'], ObjectId):
+            opcion['id'] = str(opcion['id'])
+    return JsonResponse(opciones, safe=False)
+
+
 @login_required
 @require_http_methods(['GET'])
 def cargar_huertos(request):
     exigir_gestor_lectura(request.user)
-    from django import forms
-    predio_id = request.GET.get('predio_id')
     try:
-        predio_id = forms.IntegerField(min_value=1).clean(predio_id)
+        predio_id = convertir_clave_geografica(Predio, request.GET.get('predio_id', ''))
     except ValidationError:
         return JsonResponse({'error': 'Selecciona un predio válido.'}, status=400)
     huertos = Huerto.objects.filter(predio_id=predio_id).values('id', 'nombre')
-    return JsonResponse(list(huertos), safe=False)
+    return _opciones_geograficas(huertos)
 
 @login_required
 @require_http_methods(['GET'])
 def cargar_cuarteles(request):
     exigir_gestor_lectura(request.user)
-    from django import forms
-    huerto_id = request.GET.get('huerto_id')
     try:
-        huerto_id = forms.IntegerField(min_value=1).clean(huerto_id)
+        huerto_id = convertir_clave_geografica(Huerto, request.GET.get('huerto_id', ''))
     except ValidationError:
         return JsonResponse({'error': 'Selecciona un huerto válido.'}, status=400)
     cuarteles = Cuartel.objects.filter(huerto_id=huerto_id).values('id', 'nombre')
-    return JsonResponse(list(cuarteles), safe=False)
+    return _opciones_geograficas(cuarteles)

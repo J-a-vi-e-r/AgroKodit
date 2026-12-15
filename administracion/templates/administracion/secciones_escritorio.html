@@ -2,8 +2,10 @@
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones de planillera" data-bines="{% url 'planillera' %}?pestana=cuadrillas">
     {% if request.resolver_match.url_name == 'planillera' or offline_publica %}
     <button type="button" data-seccion="entregas" aria-current="page">Entregas</button><button type="button" data-seccion="cuadrillas">Bines</button>
+    <button type="button" data-seccion="registros">Registros</button>
     {% else %}
     <a href="{% url 'planillera' %}">Entregas</a><a href="{% url 'planillera' %}?pestana=cuadrillas">Bines</a>
+    <a href="{% url 'planillera' %}?pestana=registros">Registros</a>
     {% endif %}
 </nav>
 {% elif offline_qr or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'temporero' %}

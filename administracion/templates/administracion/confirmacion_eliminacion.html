@@ -1,0 +1,18 @@
+<div class="modal fade" id="modalConfirmarEliminacion" tabindex="-1" aria-labelledby="tituloConfirmarEliminacion" aria-describedby="descripcionConfirmarEliminacion" aria-hidden="true"{% if geografica %} data-eliminacion-geografica{% endif %}>
+    <div class="modal-dialog modal-dialog-centered{% if geografica %} modal-dialog-scrollable{% endif %}">
+        <div class="modal-content {% if geografica %}agro-superficie agro-formulario{% else %}border-0 shadow-lg rounded-4{% endif %}">
+            <div class="modal-header {% if geografica %}agro-modal-cabecera{% else %}bg-success text-white border-0{% endif %}">
+                <h5 class="modal-title fw-bold" id="tituloConfirmarEliminacion"><i aria-hidden="true" class="bi bi-trash me-2{% if geografica %} geografia-icono-peligro{% endif %}"></i><span>Confirmar eliminación</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4" id="descripcionConfirmarEliminacion">
+                {% if geografica %}<strong id="nombreElementoEliminar"></strong>{% else %}¿Deseas eliminar <strong id="nombreElementoEliminar"></strong>?{% endif %}
+                <p class="text-muted small mt-3 mb-0">{% if geografica %}La eliminación es definitiva. Las dependencias o el historial pueden impedirla.{% else %}Esta acción no se puede deshacer y puede eliminar datos relacionados.{% endif %}</p>
+            </div>
+            <div class="modal-footer{% if not geografica %} border-0 bg-light{% endif %}">
+                <button type="button" class="btn {% if geografica %}btn-outline-secondary agro-boton{% else %}btn-light{% endif %}" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-danger{% if geografica %} agro-boton{% endif %}" id="confirmarEliminacion" formnovalidate disabled><i aria-hidden="true" class="bi bi-trash me-1"></i>Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>

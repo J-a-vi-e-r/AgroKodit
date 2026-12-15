@@ -3,17 +3,19 @@
 
 {% block titulo %} Mis Trabajadores - AgroKODIT {% endblock %}
 
+{% block clase_body %}agro-identidad personal-ui{% endblock %}
+
 {% block contenido %}
-<div class="container mt-5 gestion-pagina gestion-personal">
-    <div class="d-flex justify-content-between align-items-center mb-4 gestion-encabezado">
-        <div><p class="gestion-etiqueta">Gestión de personal</p><h2 class="text-success fw-bold">{% if es_panel_rrhh %}Recursos Humanos{% else %}Gestión de Trabajadores{% endif %}</h2></div>
+<div class="container gestion-pagina gestion-personal">
+    <header class="agro-cabecera personal-cabecera">
+        <h1>{% if es_panel_rrhh %}Recursos Humanos{% else %}Trabajadores{% endif %}</h1>
         <div class="d-flex flex-wrap gap-2 gestion-acciones">
-        <a class="btn btn-outline-success" href="{% url 'invitaciones' %}"><i class="bi bi-envelope-plus me-2" aria-hidden="true"></i>Invitaciones</a>
-        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevoTrabajador">
-            + Nuevo Trabajador
+        <a class="btn btn-outline-success agro-boton" href="{% url 'invitaciones' %}"><i class="bi bi-envelope-plus me-2" aria-hidden="true"></i>Invitaciones</a>
+        <button type="button" class="btn btn-success agro-boton" data-bs-toggle="modal" data-bs-target="#modalNuevoTrabajador">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo trabajador
         </button>
         </div>
-    </div>
+    </header>
 
     {% if messages %}
         {% for message in messages %}
@@ -24,42 +26,47 @@
         {% endfor %}
     {% endif %}
 
-    <p class="gestion-nota">Desactivar impide iniciar sesión y registrar nuevas entregas. Las cosechas, ganancias, QR e historial se conservan.</p>
-    <form method="get" action="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}" id="filtrosPersonal" class="d-flex flex-wrap gap-3 align-items-center mb-4 gestion-filtros">
-        <div class="gestion-filtro">
-        <label for="filtroEstadoPersonal" class="form-label mb-0 fw-semibold">Estado</label>
-        <select id="filtroEstadoPersonal" name="estado" class="form-select w-auto">
-            <option value="todos" {% if filtro_estado == 'todos' %}selected{% endif %}>Todos</option>
-            <option value="activos" {% if filtro_estado == 'activos' %}selected{% endif %}>Activos ({{ cantidad_activos }})</option>
-            <option value="inactivos" {% if filtro_estado == 'inactivos' %}selected{% endif %}>Inactivos ({{ cantidad_inactivos }})</option>
-        </select>
-        </div>
-        <div class="gestion-filtro">
-        <label for="filtroAsignacionPersonal" class="form-label mb-0 fw-semibold">Asignación</label>
-        <select id="filtroAsignacionPersonal" name="asignacion" class="form-select w-auto">
-            <option value="todos" {% if filtro_asignacion == 'todos' %}selected{% endif %}>Todas</option>
-            <option value="pendientes" {% if filtro_asignacion == 'pendientes' %}selected{% endif %}>Pendientes de asignación ({{ cantidad_pendientes_asignacion }})</option>
-        </select>
-        </div>
+    <form method="get" action="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}" id="filtrosPersonal" class="gestion-filtros agro-formulario personal-filtros">
         {% if not es_panel_rrhh %}
-        <div class="gestion-filtro">
+        <div class="gestion-filtro personal-busqueda">
             <label for="busquedaPersonal" class="form-label mb-0 fw-semibold">Nombre o RUT</label>
-            <input id="busquedaPersonal" name="q" type="search" class="form-control" value="{{ busqueda_personal }}" autocomplete="off">
+            <div class="d-flex gap-2"><input id="busquedaPersonal" name="q" type="search" class="form-control" value="{{ busqueda_personal }}" autocomplete="off">
+            <button class="btn btn-outline-success agro-boton personal-buscar" type="submit" aria-label="Buscar"><i class="bi bi-search" aria-hidden="true"></i></button></div>
         </div>
         {% endif %}
-        <button class="btn btn-outline-success" type="submit">Filtrar</button>
-        <a class="btn btn-outline-secondary" id="limpiarFiltrosPersonal" href="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}">Limpiar filtros</a>
+        <details id="personalFiltrosSecundarios" open {% if filtro_estado != 'todos' or filtro_asignacion != 'todos' %}data-filtros-activos{% endif %}>
+            <summary id="personalFiltrosBoton" aria-controls="personalFiltrosCampos"><i class="bi bi-sliders" aria-hidden="true"></i> Filtros{% if filtro_estado != 'todos' %}{% if filtro_asignacion != 'todos' %} (2){% else %} (1){% endif %}{% elif filtro_asignacion != 'todos' %} (1){% endif %}</summary>
+            <div id="personalFiltrosCampos" class="personal-filtros-campos">
+                <div class="gestion-filtro">
+                <label for="filtroEstadoPersonal" class="form-label mb-0 fw-semibold">Estado</label>
+                <select id="filtroEstadoPersonal" name="estado" class="form-select w-auto">
+                    <option value="todos" {% if filtro_estado == 'todos' %}selected{% endif %}>Todos</option>
+                    <option value="activos" {% if filtro_estado == 'activos' %}selected{% endif %}>Activos ({{ cantidad_activos }})</option>
+                    <option value="inactivos" {% if filtro_estado == 'inactivos' %}selected{% endif %}>Inactivos ({{ cantidad_inactivos }})</option>
+                </select>
+                </div>
+                <div class="gestion-filtro">
+                <label for="filtroAsignacionPersonal" class="form-label mb-0 fw-semibold">Asignación</label>
+                <select id="filtroAsignacionPersonal" name="asignacion" class="form-select w-auto">
+                    <option value="todos" {% if filtro_asignacion == 'todos' %}selected{% endif %}>Todas</option>
+                    <option value="pendientes" {% if filtro_asignacion == 'pendientes' %}selected{% endif %}>Pendientes de asignación ({{ cantidad_pendientes_asignacion }})</option>
+                </select>
+                </div>
+
+                <button class="btn btn-outline-success agro-boton" type="submit">Aplicar filtros</button>
+                <a class="btn btn-outline-secondary agro-boton" id="limpiarFiltrosPersonal" href="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}">Limpiar filtros</a>
+            </div>
+        </details>
     </form>
     <p class="small text-muted" id="resumenPersonal" role="status">
-        {% if cantidad_resultados_personal %}Mostrando {{ pagina_personal.start_index }}–{{ pagina_personal.end_index }} de {{ cantidad_resultados_personal }} resultados{% else %}0 resultados{% endif %}.
-        Página {{ pagina_personal.number }} de {{ pagina_personal.paginator.num_pages }}.
+        {% if cantidad_resultados_personal %}{{ pagina_personal.start_index }}–{{ pagina_personal.end_index }} de {{ cantidad_resultados_personal }}{% else %}0 resultados{% endif %}
     </p>
-    <div class="row" id="listaPersonal" tabindex="-1">
+    <div class="row g-3" id="listaPersonal" tabindex="-1">
         {% for trabajador in lista_trabajadores %}
-        <div class="col-12 col-md-6 col-xl-4 mb-4">
-            <div class="card shadow-sm border-success h-100 personal-tarjeta">
-                <div class="card-body">
-                    <h5 class="card-title fw-bold"><i class="bi bi-person-badge-fill text-success me-2"></i>{{ trabajador.usuario.get_full_name|default:'Nombre no registrado' }}</h5>
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card agro-superficie h-100 personal-tarjeta">
+                <div class="card-body d-flex flex-column">
+                    <h2 class="card-title fw-bold">{{ trabajador.usuario.get_full_name|default:'Nombre no registrado' }}</h2>
                     <div class="gestion-estados">
                         <span class="badge {% if trabajador.usuario.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if trabajador.usuario.is_active %}Activo{% else %}Inactivo{% endif %}</span>
                         {% if trabajador.pendiente_asignacion %}<span class="badge text-bg-warning badge-asignacion-pendiente"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Pendiente de asignación</span>{% endif %}
@@ -95,17 +102,17 @@
                     {% if trabajador.asignable_rrhh %}
                     <a class="btn btn-success btn-sm w-100 mb-2" href="{% url 'asignar_pendiente_rrhh' trabajador.rut %}"><i class="bi bi-people me-2" aria-hidden="true"></i>Asignar a cuadrilla</a>
                     {% endif %}
-                    <div class="d-flex gap-2 acciones-personal">
-                        <button type="button" class="btn btn-outline-success w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalDetallePersonal" data-detalle-personal="{% url 'detalle_personal' trabajador.rut %}" aria-haspopup="dialog" aria-controls="modalDetallePersonal">
+                    <div class="d-flex flex-wrap gap-2 acciones-personal mt-auto pt-2">
+                        <button type="button" class="btn btn-outline-success btn-sm agro-boton" data-bs-toggle="modal" data-bs-target="#modalDetallePersonal" {% if administrador_agrokodit %}data-persona="{{ trabajador.pk }}"{% endif %} data-detalle-personal="{% url 'detalle_personal' trabajador.rut %}" aria-haspopup="dialog" aria-controls="modalDetallePersonal">
                             <i class="bi bi-person-lines-fill" aria-hidden="true"></i> Ver detalles
                         </button>
-                        <button type="button" class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ trabajador.rut }}">
+                        <button type="button" class="btn btn-outline-secondary btn-sm agro-boton" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ trabajador.rut }}">
                             <i class="bi bi-gear"></i> Opciones
                         </button>
+                        {% if trabajador.qr_uuid %}
+                        <a class="btn btn-outline-secondary btn-sm agro-boton personal-qr" href="{% url 'trabajador_qr' trabajador.qr_uuid %}" target="_blank" rel="noopener" aria-label="Ver e imprimir QR" title="Ver e imprimir QR"><i class="bi bi-qr-code" aria-hidden="true"></i></a>
+                        {% endif %}
                     </div>
-                    {% if trabajador.qr_uuid %}
-                    <a class="btn btn-outline-success btn-sm w-100 mt-2" href="{% url 'trabajador_qr' trabajador.qr_uuid %}" target="_blank" rel="noopener"><i class="bi bi-qr-code me-2" aria-hidden="true"></i>Ver e imprimir QR</a>
-                    {% endif %}
                 </div>
             </div>
         </div>
@@ -113,9 +120,13 @@
         <!-- Si la base de datos esta vacia -->
         {% empty %}
         <div class="col-12">
-            <div class="alert alert-warning text-center shadow-sm" role="alert">
-                {% if filtro_asignacion == 'pendientes' %}No hay trabajadores pendientes de asignación{% else %}No hay trabajadores disponibles para este filtro.{% endif %}
-            </div>
+            <section class="agro-vacio personal-vacio text-center">
+                <i class="bi bi-people" aria-hidden="true"></i>
+                <h2 class="h5">{% if filtro_asignacion == 'pendientes' %}No hay trabajadores pendientes de asignación{% elif busqueda_personal or filtro_estado != 'todos' %}No hay coincidencias{% else %}Aún no hay trabajadores{% endif %}</h2>
+                {% if busqueda_personal or filtro_estado != 'todos' or filtro_asignacion != 'todos' %}
+                <a class="btn btn-outline-secondary agro-boton" href="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}">Limpiar filtros</a>
+                {% endif %}
+            </section>
         </div>
         {% endfor  %}
     </div>
@@ -144,70 +155,71 @@
 {% endblock %}
 
 {% block modales %}
+{% include 'administracion/estadisticas_recursos.html' %}
 <div class="modal fade" id="modalNuevoTrabajador" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold text-success"><i class="bi bi-person-badge-fill text-success me-2"></i>Ingreso de Nuevo Trabajador</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content agro-superficie agro-formulario">
+            <div class="modal-header agro-modal-cabecera">
+                <h5 class="modal-title fw-bold">Nuevo trabajador</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
 
                 <form action="{% url 'registros' %}{% if consulta_personal %}?{{ consulta_personal }}{% endif %}" method="POST" data-envio-creacion="tradicional" data-revisar-envio="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}">
                     {% csrf_token %}
-                    <div class="modal-body modal-body-scrollable pb-4">
+                    <div class="modal-body">
                         {% if formulario_alta.errors %}<div class="alert alert-danger" role="alert">
                             {% for error in formulario_alta.non_field_errors %}<p class="mb-1">{{ error }}</p>{% endfor %}
                             {% for campo in formulario_alta %}{% for error in campo.errors %}<p class="mb-1">{{ campo.label }}: {{ error }}</p>{% endfor %}{% endfor %}
                         </div>{% endif %}
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">RUT</label>
+                            <label class="form-label fw-semibold">RUT</label>
                             {{ formulario_alta.rut }}
                             <div class="invalid-feedback fw-bold">RUT inválido. Verifica los números.</div>
                             <div class="valid-feedback fw-bold">RUT válido.</div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Nombre</label>
+                            <label class="form-label fw-semibold">Nombre</label>
                             {{ formulario_alta.nombre }}
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Apellido</label>
+                            <label class="form-label fw-semibold">Apellido</label>
                             {{ formulario_alta.apellido }}
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Contraseña</label>
+                            <label class="form-label fw-semibold">Contraseña</label>
                             {{ formulario_alta.password }}
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Cargo</label>
+                            <label class="form-label fw-semibold">Cargo</label>
                             {{ formulario_alta.cargo }}
                         </div>
 
                         <hr class="text-muted">
-                        <h6 class="text-success fw-bold small">Asignacion Inicial (Opcional)</h6>
+                        <h6 class="text-success fw-bold small">Ubicación inicial (opcional)</h6>
 
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Predio</label>
-                            <select id="select-predio" class="form-select bg-light">
+                            <label class="form-label fw-semibold">Predio</label>
+                            <select id="select-predio" name="predio_id" class="form-select bg-light">
                                 <option value="">-- Sin Asignar --</option>
                                 {% for predio in lista_predios %}
-                                    <option value="{{ predio.id }}">{{ predio.nombre }}</option>
+                                    <option value="{{ predio.id }}" {% if formulario_alta.predio_id.value|stringformat:"s" == predio.pk|stringformat:"s" %}selected{% endif %}>{{ predio.nombre }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="mb-3" id="div-huerto" style="display: none;">
-                            <label class="form-label text-muted small fw-bold">Huerto</label>
-                            <select id="select-huerto" class="form-select bg-light">
+                            <label class="form-label fw-semibold">Huerto</label>
+                            <select id="select-huerto" name="huerto_id" data-seleccion="{{ formulario_alta.huerto_id.value|default_if_none:'' }}" class="form-select bg-light">
                                 <option value="">-- Seleccione un Huerto --</option>
                             </select>
                         </div>
                         <div class="mb-3" id="div-cuartel" {% if not abrir_alta %}style="display: none;"{% endif %}>
-                            <label class="form-label text-muted small fw-bold">Cuartel</label>
+                            <label class="form-label fw-semibold">Cuartel</label>
                             {{ formulario_alta.cuartel_id }}
                         </div>
                     </div>
                     <div class="modal-footer border-0 pt-0">
-                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-success">Guardar Trabajador</button>
+                        <button type="button" class="btn btn-outline-secondary agro-boton" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success agro-boton">Guardar trabajador</button>
                     </div>
                 </form>
             </div>
@@ -216,18 +228,18 @@
 
     {% for trabajador in lista_trabajadores %}
     <div class="modal fade" id="modalOpciones{{ trabajador.rut }}" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold text-secondary"><i class="bi bi-gear-fill me-2"></i>Opciones: {{ trabajador.usuario.first_name }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content agro-superficie agro-formulario">
+                <div class="modal-header agro-modal-cabecera">
+                    <h5 class="modal-title fw-bold">Editar a {{ trabajador.usuario.get_full_name|default:'trabajador sin nombre' }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 
                 <form action="{% url 'editar_trabajador' trabajador.rut %}{% if consulta_personal %}?{{ consulta_personal }}{% endif %}" method="POST">
                     {% csrf_token %}
                     <div class="modal-body">
                         <div class="mb-3 text-start">
-                            <label class="form-label text-muted small fw-bold">Cargo del Trabajador</label>
+                            <label class="form-label fw-semibold">Cargo del Trabajador</label>
                             <select name="cargo" class="form-select bg-light">
                                 {% for valor, etiqueta in cargos_personal %}
                                 <option value="{{ valor }}" {% if trabajador.cargo_formulario == valor %}selected{% endif %}>{{ etiqueta }}</option>
@@ -236,7 +248,7 @@
                         </div>
 
                         <div class="mb-3 text-start">
-                            <label class="form-label text-muted small fw-bold">Asignar a Cuartel:</label>
+                            <label class="form-label fw-semibold">Asignar a Cuartel:</label>
                             <select name="cuartel_id" class="form-select bg-light">
                                 <option value="">-- Sin asignar --</option>
                                 {% for cuartel in lista_cuarteles %}
@@ -247,20 +259,24 @@
                             </select>
                         </div>
                     </div>
-                    <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
-                        <button type="submit" form="estado-trabajador-{{ trabajador.rut }}" class="btn {% if trabajador.usuario.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" formnovalidate {% if trabajador.usuario_id == user.pk %}disabled{% endif %}>
-                            {% if trabajador.usuario.is_active %}Desactivar{% else %}Reactivar{% endif %}
-                        </button>
-                        <div>
-                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-success">Guardar Cambios</button>
+                    <div class="modal-footer personal-edicion-pie">
+                        <div class="personal-guardar">
+                            <button type="button" class="btn btn-outline-secondary agro-boton" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success agro-boton">Guardar cambios</button>
+                        </div>
+                        <div class="personal-estado-cuenta">
+                            {% if trabajador.usuario.is_active %}
+                            <p class="small mb-2" id="efecto-estado-{{ trabajador.rut }}">Desactivar impide iniciar sesión y registrar nuevas entregas. Se conservan las cosechas, ganancias, QR e historial.</p>
+                            {% endif %}
+                            <button type="submit" form="estado-trabajador-{{ trabajador.rut }}" class="btn agro-boton {% if trabajador.usuario.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" formnovalidate {% if trabajador.usuario.is_active %}aria-describedby="efecto-estado-{{ trabajador.rut }}"{% endif %} {% if trabajador.usuario_id == user.pk %}disabled{% endif %}>
+                                {% if trabajador.usuario.is_active %}Desactivar{% else %}Reactivar{% endif %}
+                            </button>
                         </div>
                     </div>
                 </form>
                 <form id="estado-trabajador-{{ trabajador.rut }}" action="{% url 'estado_trabajador' trabajador.rut %}{% if consulta_personal %}?{{ consulta_personal }}{% endif %}" method="post">
                     {% csrf_token %}
                     <input type="hidden" name="activo" value="{% if trabajador.usuario.is_active %}0{% else %}1{% endif %}">
-                    <p class="small text-muted px-3">Esta acción conserva todos los registros. Una cuenta inactiva no puede iniciar sesión.</p>
                 </form>
             </div>
         </div>
@@ -268,12 +284,12 @@
 
 
     {% endfor %}
-<div class="modal fade detalle-gestion detalle-personal" id="modalDetallePersonal" tabindex="-1" aria-labelledby="tituloDetallePersonal" aria-hidden="true">
+<div class="modal fade detalle-gestion detalle-personal" id="modalDetallePersonal" {% if administrador_agrokodit %}data-serie="personal"{% endif %} tabindex="-1" aria-labelledby="tituloDetallePersonal" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div><p class="gestion-etiqueta">Detalle de personal</p><h3 class="modal-title h5" id="tituloDetallePersonal">Detalle de personal</h3></div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        <div class="modal-content agro-superficie agro-formulario">
+            <div class="modal-header agro-modal-cabecera">
+                <div><h3 class="modal-title h5" id="tituloDetallePersonal">Detalle de personal</h3></div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 <div data-personal-carga role="status" hidden><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Cargando detalle...</div>
@@ -308,7 +324,8 @@
 </div>
 <script defer src="{% static 'administracion/js/detalles_gestion.js' %}?v=personal-1"></script>
 <script src="{% static 'administracion/js/formato_rut.js' %}"></script>
-<script src="{% static 'administracion/js/selects_dinamicos.js' %}"></script>
+<script defer src="{% static 'administracion/js/filtros_personal.js' %}"></script>
+<script src="{% static 'administracion/js/selects_dinamicos.js' %}?v=personal-geo-1"></script>
 <script src="{% static 'administracion/js/validaciones.js' %}"></script>
 {% if abrir_alta %}<script>document.addEventListener('DOMContentLoaded', function () { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalNuevoTrabajador')).show(); });</script>{% endif %}
 {% endblock %}

@@ -6,6 +6,7 @@ import hashlib
 from datetime import timedelta
 
 from django.core import signing
+from django.utils.crypto import salted_hmac, constant_time_compare
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
@@ -20,7 +21,7 @@ from .forms import RegistroCosechaForm, trabajadores_cosecha, cuarteles_autoriza
 from .models import RegistroCosecha
 from .permisos import es_planillera
 from .services import registrar_cosecha, identificador_offline
-from .servicios_cuadrillas import miembro_actual, obtener_jornada, cuadrillas_asignadas
+from .servicios_cuadrillas import miembro_actual, disponibilidad, motivo_cierre, cuadrillas_asignadas
 from .qr_views import clave_rut_busqueda
 
 SAL = 'agrokodit.jornada.v1'
@@ -34,13 +35,19 @@ def autorizado(request):
         return JsonResponse({'error': 'La sesión no corresponde a Planillera/o.'}, status=403)
 
 
+def _control(datos, qr, sal):
+    # Vincular el valor a una jornada y trabajador sin publicarlo en el paquete.
+    valor = json.dumps([sal, qr, datos['tarifa'], datos['tarifa_bin']])
+    return salted_hmac('agrokodit.condiciones.v1', valor, algorithm='sha256').hexdigest()
+
+
 def asignacion(trabajador, usuario, fecha=None):
     cuartel = trabajador.cuartel_asignado
-    miembro = miembro_actual(trabajador)
-    if not cuartel or (miembro and (miembro.cuadrilla.planillera_id != usuario.pk or miembro.cuadrilla.cuartel_id != cuartel.pk)):
+    try:
+        miembro, jornada = disponibilidad(usuario, trabajador, fecha)
+    except PermissionDenied:
         return None
     huerto = cuartel.huerto
-    jornada = obtener_jornada(miembro.cuadrilla, fecha=fecha) if miembro else None
     if jornada and jornada.cerrada_en:
         return None
     modalidad = jornada.modalidad_pago if jornada else miembro.cuadrilla.modalidad_pago if miembro else 'INDIVIDUAL'
@@ -60,6 +67,7 @@ def estado(request):
         return error
     from .trazabilidad import habilitada
     return JsonResponse({'propietario': str(request.user.trabajador.qr_uuid), 'csrf': get_token(request),
+                         'fecha_operativa': timezone.localdate().isoformat(),
                          'preparar': request.session.get('preparar_jornada', False),
                          'actualizar': request.session.get('jornada_offline_autorizada'),
                          'trazabilidad_activa': habilitada()})
@@ -74,8 +82,12 @@ def preparar(request):
     ahora = timezone.now()
     limite = parse_datetime(request.session.get('jornada_offline_hasta') or '')
     if limite is not None and limite <= ahora:
-        return JsonResponse({'error': 'La preparación de 24 horas venció. Vuelve a iniciar sesión; tus pendientes se conservan.'}, status=401)
-    hasta = limite or ahora + timedelta(hours=24)
+        return JsonResponse({'error': 'La preparación venció. Vuelve a iniciar sesión; tus pendientes se conservan.'}, status=401)
+    from .sesion_views import limite as fin_sesion
+    fin = fin_sesion(request)
+    if not fin or fin <= ahora:
+        return JsonResponse({'error': 'Vuelve a iniciar sesión para preparar la jornada.'}, status=401)
+    hasta = min(limite or fin, fin)
     firma_anterior = request.POST.get('firma', '')
     anterior = None
     if firma_anterior and len(firma_anterior) <= 2000000:
@@ -104,6 +116,8 @@ def preparar(request):
                     diagnostico['configuracion_invalida'] += 1
             continue
         miembro = miembro_actual(trabajador)
+        datos['control'] = _control(datos, str(trabajador.qr_uuid), sal_busqueda)
+        del datos['tarifa'], datos['tarifa_bin']
         trabajadores.append(dict(datos, qr=str(trabajador.qr_uuid),
                                  etiqueta='Trabajador ' + str(trabajador.qr_uuid)[:8],
                                  nombre=trabajador.usuario.get_full_name() or 'Trabajador ' + str(trabajador.qr_uuid)[:8],
@@ -120,7 +134,7 @@ def preparar(request):
                'cuartel': g.cuartel.nombre, 'huerto': g.cuartel.huerto.nombre,
                'modalidad': g.modalidad_pago} for g in cuadrillas_asignadas(request.user)]
     paquete = {'version': 2, 'propietario': str(request.user.trabajador.qr_uuid),
-               'desde': ahora.isoformat(), 'hasta': hasta.isoformat(),
+               'fecha_operativa': timezone.localdate(ahora).isoformat(), 'desde': ahora.isoformat(), 'hasta': hasta.isoformat(),
                'intervalo': intervalo_minimo(), 'trabajadores': trabajadores, 'cuadrillas': grupos,
                'busqueda_sal': sal_busqueda, 'regla_autorizacion': 2,
                'cuarteles_autorizados': sorted(identificador_offline(pk) for pk in cuarteles_autorizados(request.user))}
@@ -134,7 +148,7 @@ def preparar(request):
     diagnostico['descargados'] = len(trabajadores)
     # Comparar con el catálogo firmado; nunca confiar en asignaciones enviadas por el celular.
     campos_catalogo = ('version', 'propietario', 'hasta', 'intervalo', 'busqueda_sal',
-                      'regla_autorizacion', 'cuarteles_autorizados')
+                      'regla_autorizacion', 'cuarteles_autorizados', 'fecha_operativa')
     iguales = isinstance(anterior, dict) and all(anterior.get(campo) == paquete[campo] for campo in campos_catalogo)
     # El orden natural de MongoDB no representa un cambio de autorización.
     if iguales:
@@ -176,7 +190,7 @@ def sincronizar(request):
             raise ValidationError('La hora de entrega no pertenece a la jornada preparada. Requiere revisión.')
         anterior = RegistroCosecha.objects.filter(entrega_uuid=clave).first()
         if anterior is not None:
-            if anterior.trabajador.qr_uuid != qr or anterior.cantidad != 1 or anterior.registrada_en != momento:
+            if anterior.trabajador.qr_uuid != qr or anterior.cantidad != 1 or anterior.registrada_en != momento.replace(microsecond=momento.microsecond // 1000 * 1000):
                 raise ValidationError('El UUID ya identifica una entrega diferente.')
             # Confirmar un reintento antes de revisar cambios de asignación o precio.
             from .trazabilidad import confirmar
@@ -184,16 +198,29 @@ def sincronizar(request):
             return JsonResponse({'confirmado': str(clave), 'creado': False})
         trabajador = trabajadores_cosecha(request.user).filter(qr_uuid=qr).first()
         actual = asignacion(trabajador, request.user, fecha=timezone.localdate(momento)) if trabajador else None
-        comparables = ('cuartel_id', 'huerto_id', 'unidad', 'tarifa', 'cuadrilla')
+        comparables = ('cuartel_id', 'huerto_id', 'unidad', 'cuadrilla')
+        condiciones = False
+        if trabajador and not actual and original.get('cuadrilla'):
+            miembro, jornada = disponibilidad(request.user, trabajador, timezone.localdate(momento))
+            if miembro and str(miembro.cuadrilla_id) == original['cuadrilla'] and motivo_cierre(jornada):
+                return JsonResponse({'error': motivo_cierre(jornada) + ' El pendiente se conserva para revisión.',
+                                     'conflicto': True, 'codigo': 'jornada_cerrada',
+                                     'error_usuario': motivo_cierre(jornada) + ' Revisa el pendiente.'}, status=409)
+        if actual:
+            if 'control' in original:
+                condiciones = constant_time_compare(original['control'], _control(actual, str(qr), paquete['busqueda_sal']))
+            else:
+                condiciones = (actual['tarifa'] == original.get('tarifa') and
+                               actual['tarifa_bin'] == original.get('tarifa_bin'))
         if original.get('predio_id') is not None and trabajador and trabajador.cuartel_asignado and original['predio_id'] != identificador_offline(trabajador.cuartel_asignado.huerto.predio_id):
             raise ValidationError('Cambió el predio de la entrega. Conserva el pendiente para revisión.')
         # Los paquetes v1 y sus pendientes siguen siendo válidos como pago individual.
-        cambio_modalidad = actual and (actual['modalidad'] != original.get('modalidad', 'INDIVIDUAL') or
-            (actual['modalidad'] == 'COLECTIVO_BIN' and actual['tarifa_bin'] != original.get('tarifa_bin')))
-        if actual is None or cambio_modalidad or any(actual[campo] != original[campo] for campo in comparables):
-            return JsonResponse({'error': 'Cambió la asignación, modalidad o tarifa. Revisa este pendiente; no se ha eliminado.',
-                                 'conflicto': True, 'anterior': {campo: original[campo] for campo in comparables},
-                                 'actual': actual}, status=409)
+        if (not condiciones or actual['modalidad'] != original.get('modalidad', 'INDIVIDUAL') or
+                any(actual[campo] != original.get(campo) for campo in comparables)):
+            return JsonResponse({'error': 'Cambió la asignación o sus condiciones. Revisa este pendiente; no se ha eliminado.',
+                                 'conflicto': True, 'anterior': {campo: original.get(campo) for campo in comparables},
+                                 'actual': {campo: actual[campo] for campo in comparables} if actual else None}, status=409)
+        original = dict(original, tarifa=actual['tarifa'], tarifa_bin=actual['tarifa_bin'])
         registro, creado = registrar_cosecha(usuario=request.user, trabajador_qr=qr, cantidad=1,
                                              entrega_uuid=clave, registrada_offline_en=momento, instantanea_offline=original)
         return JsonResponse({'confirmado': str(registro.entrega_uuid), 'creado': creado})

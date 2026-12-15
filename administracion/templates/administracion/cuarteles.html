@@ -1,62 +1,66 @@
-{% extends 'administracion/base.html' %}
+{% extends 'administracion/base_geografia.html' %}
+{% load l10n presentacion %}
 
-{% block titulo %} Gestion de Cuarteles - AgroKODIT {% endblock %}
+{% block titulo %} Cuarteles - AgroKODIT {% endblock %}
 
 {% block contenido %}
-<div class="container mt-5 gestion-pagina">
+<div class="container gestion-pagina geografia-pagina">
     {% include 'administracion/avisos_integridad.html' %}
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="text-success fw-bold">Gestión de Cuarteles</h2>
-        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalNuevoCuartel">
-            + Nuevo Cuartel
+    <header class="agro-cabecera geografia-cabecera">
+        <h1>Cuarteles</h1>
+        {% if lista_cuarteles and lista_huertos %}
+        <button type="button" class="btn btn-success agro-boton" data-bs-toggle="modal" data-bs-target="#modalNuevoCuartel">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Crear cuartel
         </button>
-    </div>
+        {% endif %}
+    </header>
 
-    <div class="row">
+    <div class="row g-3 geografia-listado">
         {% for cuartel in lista_cuarteles %}
-        <div class="col-md-4 mb-4">
-            <div class="card shadow-sm border-success h-100">
-                <div class="card-body">
-                    <h5 class="card-title fw-bold"><i class="bi bi-geo-alt-fill text-success me-2"></i>{{ cuartel.nombre }}</h5>
-                    <hr>
-                    <p class="card-text text-secondary mb-1">
-                        <strong>Huerto al que pertenece:</strong> <br>
-                        <i class="bi bi-tree text-success me-1"></i> {{ cuartel.huerto.nombre }}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card agro-superficie h-100">
+                <div class="card-body d-flex flex-column gap-2">
+                    <h2 class="card-title fw-bold mb-0"><i class="bi bi-geo-alt-fill text-success me-2" aria-hidden="true"></i>{{ cuartel.nombre }}</h2>
+
+                    <p class="card-text mb-0">
+                        <strong>Huerto:</strong>
+                        <i class="bi bi-tree text-success me-1" aria-hidden="true"></i> {{ cuartel.huerto.nombre }}
                     </p>
-                    <p class="card-text text-secondary mb-3">
-                        <strong>Predio mayor:</strong> <br>
-                        <i class="bi bi-signpost-split text-success me-1"></i> {{ cuartel.huerto.predio.nombre }}
+                    <p class="card-text mb-0">
+                        <strong>Predio:</strong>
+                        <i class="bi bi-signpost-split text-success me-1" aria-hidden="true"></i> {{ cuartel.huerto.predio.nombre }}
                     </p>
-                    <p class="card-text text-secondary mb-3">
-                        <strong>Tamaño:</strong> {{ cuartel.hectareas }} Hectáreas
+                    <p class="card-text mb-0">
+                        <strong>Superficie:</strong> {{ cuartel.hectareas|cantidad_cl }} ha
                     </p>
 
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary w-100 btn-sm" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ cuartel.id }}">
-                            <i class="bi bi-gear"></i> Opciones
+                    <div class="d-flex flex-wrap gap-2 mt-auto pt-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm agro-boton" data-bs-toggle="modal" data-bs-target="#modalOpciones{{ cuartel.id }}">
+                            <i class="bi bi-gear" aria-hidden="true"></i> Opciones
                         </button>
                     </div>
                 </div>
             </div>
         </div>
         {% empty %}
-        <div class="col-12">
-            <div class="alert alert-warning text-success text-center shadow-sm" role="alert">
-                Aún no tienes Cuarteles registrado. ¡Crea el primero!
-            </div>
-        </div>
+        {% if lista_huertos %}
+        {% include 'administracion/vacio_geografico.html' with titulo='Aún no hay cuarteles' icono='bi-geo-alt-fill' destino='#modalNuevoCuartel' accion='Crear cuartel' requisito='Crea primero un huerto.' ruta_requisito='huertos' accion_requisito='Ir a Huertos' puede_crear=True only %}
+        {% else %}
+        {% include 'administracion/vacio_geografico.html' with titulo='Aún no hay cuarteles' icono='bi-geo-alt-fill' destino='#modalNuevoCuartel' accion='Crear cuartel' requisito='Crea primero un huerto.' ruta_requisito='huertos' accion_requisito='Ir a Huertos' only %}
+        {% endif %}
         {% endfor %}
     </div>
 </div>
 {% endblock %}
 
 {% block modales %}
-    <div class="modal fade" id="modalNuevoCuartel" tabindex="-1" aria-hidden="true" {% if formulario_creacion %}data-reabrir-creacion{% endif %}>
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold text-success"><i class="bi bi-geo-alt-fill text-success me-2"></i>Nuevo Cuartel</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+{% include 'administracion/estadisticas_recursos.html' %}
+    <div class="modal fade" id="modalNuevoCuartel" tabindex="-1" aria-labelledby="titulo-modalNuevoCuartel" aria-hidden="true" {% if formulario_creacion %}data-reabrir-creacion{% endif %}>
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content agro-superficie agro-formulario">
+                <div class="modal-header agro-modal-cabecera">
+                    <h2 class="modal-title fs-5" id="titulo-modalNuevoCuartel">Crear cuartel</h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
 
                 <form action="{% url 'cuarteles' %}" method="POST" data-envio-creacion="tradicional" data-revisar-envio="{% url 'cuarteles' %}">
@@ -64,26 +68,26 @@
                     <div class="modal-body">
                         {% include 'administracion/errores_creacion.html' %}
                         <div class="mb-3">
-                            <label class="form-label  text-muted small fw-bold">Nombre del Cuartel</label>
-                            <input type="text" name="nombre" value="{{ formulario_creacion.nombre.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: Cuartel 1 - Manzanas" required>
+                            <label class="form-label fw-semibold" for="modalNuevoCuartel-nombre">Nombre</label>
+                            <input type="text" id="modalNuevoCuartel-nombre" name="nombre" value="{{ formulario_creacion.nombre.value|default_if_none:'' }}" class="form-control" placeholder="Ej: Cuartel 1 - Manzanas" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Huerto al que pertenece</label>
-                            <select name="huerto_id" class="form-select bg-light" required>
-                                <option value="">Selecciona un Huerto...</option>
+                            <label class="form-label fw-semibold" for="modalNuevoCuartel-huerto_id">Huerto</label>
+                            <select id="modalNuevoCuartel-huerto_id" name="huerto_id" class="form-select" required>
+                                <option value="">Selecciona un huerto</option>
                                 {% for huerto in lista_huertos %}
                                 <option value="{{ huerto.id }}" {% if formulario_creacion.huerto.value|stringformat:'s' == huerto.pk|stringformat:'s' %}selected{% endif %}>{{ huerto.nombre }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Tamaño (Hectáreas)</label>
-                            <input type="number" step="0.01" name="hectareas" value="{{ formulario_creacion.hectareas.value|default_if_none:'' }}" class="form-control bg-light" placeholder="Ej: 2.5" required>
+                            <label class="form-label fw-semibold" for="modalNuevoCuartel-hectareas">Superficie (ha)</label>
+                            <input type="number" step="0.01" id="modalNuevoCuartel-hectareas" name="hectareas" value="{{ formulario_creacion.hectareas.value|default_if_none:'' }}" class="form-control" placeholder="Ej: 2,5" required>
                         </div>
                     </div>
-                    <div class="modal-footer border-0 pt-0">
-                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-success">Guardar Cuartel</button>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary agro-boton" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success agro-boton">Guardar</button>
                     </div>
                 </form>
             </div>
@@ -91,45 +95,45 @@
     </div>
 
     {% for cuartel in lista_cuarteles %}
-    <div class="modal fade" id="modalOpciones{{ cuartel.id }}" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold text-secondary"><i class="bi bi-gear-fill me-2"></i>Opciones: {{ cuartel.nombre }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <div class="modal fade" id="modalOpciones{{ cuartel.id }}" data-serie="cuartel" data-clave="{{ cuartel.pk }}" tabindex="-1" aria-labelledby="titulo-modalOpciones{{ cuartel.id }}" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content agro-superficie agro-formulario">
+                <div class="modal-header agro-modal-cabecera">
+                    <h2 class="modal-title fs-5" id="titulo-modalOpciones{{ cuartel.id }}"><span data-accion-cuartel>Editar cuartel</span>: {{ cuartel.nombre }}</h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
 
                 <form action="{% url 'editar_cuartel' cuartel.id %}" method="POST">
                     {% csrf_token %}
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Nombre del Cuartel</label>
-                            <input type="text" name="nombre" class="form-control bg-light" value="{{ cuartel.nombre }}" required>
+                            <label class="form-label fw-semibold" for="modalOpciones{{ cuartel.id }}-nombre">Nombre</label>
+                            <input type="text" id="modalOpciones{{ cuartel.id }}-nombre" name="nombre" class="form-control" value="{{ cuartel.nombre }}" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Huerto al que pertenece</label>
-                            <select name="huerto_id" class="form-select bg-light" required>
+                            <label class="form-label fw-semibold" for="modalOpciones{{ cuartel.id }}-huerto_id">Huerto</label>
+                            <select id="modalOpciones{{ cuartel.id }}-huerto_id" name="huerto_id" class="form-select" required>
                                 {% for huerto in lista_huertos %}
                                 <option value="{{ huerto.id }}" {% if cuartel.huerto.id == huerto.id %}selected{% endif %}>{{ huerto.nombre }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Tamaño (Hectáreas)</label>
-                            <input type="number" step="0.01" name="hectareas" class="form-control bg-light" value="{{ cuartel.hectareas }}" placeholder="Ej: 2.5" required>
+                            <label class="form-label fw-semibold" for="modalOpciones{{ cuartel.id }}-hectareas">Superficie (ha)</label>
+                            <input type="number" step="0.01" id="modalOpciones{{ cuartel.id }}-hectareas" name="hectareas" class="form-control" value="{{ cuartel.hectareas|unlocalize }}" placeholder="Ej: 2,5" required>
                         </div>
                     </div>
-                    <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
-                        <button type="submit" form="eliminar-cuartel-{{ cuartel.id }}" class="btn btn-outline-danger btn-sm" formnovalidate>
-                            <i class="bi bi-trash"></i> Eliminar
-                        </button>
-                        <div>
-                            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-success btn-sm">Guardar Cambios</button>
+                    <div class="modal-footer geografia-pie-edicion">
+                        <div class="geografia-guardar">
+                            <button type="button" class="btn btn-outline-secondary agro-boton" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success agro-boton">Guardar cambios</button>
                         </div>
+                        <button type="submit" form="eliminar-cuartel-{{ cuartel.id }}" class="btn btn-outline-danger agro-boton" formnovalidate>
+                            <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
+                        </button>
                     </div>
                 </form>
-                <form id="eliminar-cuartel-{{ cuartel.id }}" action="{% url 'eliminar_cuartel' cuartel.id %}" method="post" data-confirmar-eliminacion data-nombre="{{ cuartel.nombre }}">
+                <form id="eliminar-cuartel-{{ cuartel.id }}" action="{% url 'eliminar_cuartel' cuartel.id %}" method="post" data-confirmar-eliminacion data-titulo-eliminacion="Eliminar cuartel" data-nombre="{{ cuartel.nombre }}">
                     {% csrf_token %}
                 </form>
             </div>

@@ -1,3 +1,4 @@
+{% if observaciones_activas %}<a class="btn agro-boton btn-outline-success mb-3" href="{% url 'observacion' fila.cuadrilla.pk %}"><i class="bi bi-journal-text" aria-hidden="true"></i> Observaciones de la jornada</a>{% endif %}
 <section class="detalle-seccion" aria-label="Ubicación">
     <h4 class="detalle-titulo"><i class="bi bi-geo-alt me-2" aria-hidden="true"></i>Ubicación</h4>
     <dl class="detalle-datos">
@@ -22,3 +23,4 @@
     </ul>
     {% else %}<p class="detalle-vacio">Sin trabajadores asignados.</p>{% endif %}
 </section>
+{% if mostrar_reportes %}<a class="btn btn-outline-success agro-boton my-1" href="{% url 'panel_reportes' %}?cuadrilla={{ fila.cuadrilla.pk }}"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reportes</a>{% endif %}

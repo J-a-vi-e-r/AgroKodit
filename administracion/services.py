@@ -4,7 +4,7 @@ from bson import ObjectId
 
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, connection
 from django.utils import timezone
 
 from .forms import trabajadores_cosecha
@@ -18,7 +18,7 @@ def identificador_offline(valor):
     return str(valor) if isinstance(valor, ObjectId) else valor
 
 
-def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=None, trabajador_qr=None, registrada_offline_en=None, instantanea_offline=None):
+def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=None, trabajador_qr=None, registrada_offline_en=None, instantanea_offline=None, fecha_operativa=None):
     from .trazabilidad import comprobar_esquema
     from .servicios_cuadrillas import miembro_actual, validar_cuadrilla, obtener_jornada, reservar_jornada
     if not es_planillera(usuario):
@@ -31,6 +31,8 @@ def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=No
     # Un reintento nunca cambia de modalidad ni depende del cierre actual.
     if RegistroCosecha.objects.filter(entrega_uuid=clave).exists():
         return _registrar_cosecha(**datos)
+    from .servicios_cuadrillas import validar_fecha_operativa
+    validar_fecha_operativa(fecha_operativa, recibida_en)
     from .tarifas_automaticas import comprobar_estructura
     comprobar_estructura()
     qr = forms.UUIDField(required=False).clean(trabajador_qr)
@@ -43,7 +45,7 @@ def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=No
         validar_cuadrilla(usuario, cuadrilla)
         if trabajador.cuartel_asignado_id != cuadrilla.cuartel_id:
             raise ValidationError('El trabajador y la cuadrilla deben tener el mismo cuartel.')
-        momento = registrada_offline_en or timezone.now()
+        momento = registrada_offline_en or recibida_en
         jornada = obtener_jornada(cuadrilla, fecha=timezone.localdate(momento), crear=True)
         validar_cuadrilla(usuario, cuadrilla, jornada)
         with reservar_jornada(jornada):
@@ -127,7 +129,11 @@ def _registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=N
     try:
         from .tarifas_automaticas import obtener_tarifa_automatica
         tarifa, _ = obtener_tarifa_automatica(huerto_id=huerto.pk, unidad=unidad, precio=precio)
-        with transaction.atomic():
+        from .trazabilidad import habilitada, guardar, confirmar
+        atomic = transaction.atomic
+        if connection.vendor == 'mongodb' and habilitada():
+            from django_mongodb_backend.transaction import atomic
+        with atomic():
             datos_registro = dict(
                 entrega_uuid=identificador, trabajador=trabajador, cuartel=cuartel,
                 cantidad=cantidad, tarifa=tarifa, unidad_aplicada=unidad,
@@ -136,10 +142,8 @@ def _registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=N
             # Campos ya validados: conservar el día chileno de captura y evitar
             # que auto_now_add use la fecha del equipo o de sincronización.
             registro = RegistroCosecha(fecha=timezone.localdate(ahora), **datos_registro)
-            from .trazabilidad import guardar
             guardar(registro, usuario, instantanea_offline if historica else None, recibida_en)
             registro.save_base(raw=True, force_insert=True)
-            from .trazabilidad import confirmar
             confirmar(registro)
     except Exception as error:
         try:

@@ -216,25 +216,38 @@
 }
 @media (max-width: 359.98px) { .detalle-gestion .detalle-datos { grid-template-columns: 1fr; } }
 
+.administracion-ui .marca-admin-icono,
+#tituloMenuMovilAdmin .marca-admin-icono {
+    color: var(--agro-marca);
+}
+
+.administracion-ui .navegacion-movil :is(.navbar-brand, .navbar-toggler, .tema-toggle):focus-visible {
+    outline-color: var(--agro-foco-barra);
+}
+
 /* Navegación móvil de Administrador. Bootstrap gestiona el fondo y el foco. */
 #menuMovilAdmin {
     --bs-offcanvas-width: min(330px, 85vw);
     --bs-offcanvas-bg: var(--app-superficie);
     --bs-offcanvas-color: var(--app-texto);
     --bs-offcanvas-border-color: var(--app-borde);
+    --bs-focus-ring-color: rgba(var(--agro-foco-rgb), .25);
 }
 
 #tituloMenuMovilAdmin,
-#menuMovilAdmin :is(.nav-link, .menu-admin-salir) {
+#menuMovilAdmin .nav-link {
     display: flex;
     align-items: center;
     gap: .65rem;
 }
 
 #tituloMenuMovilAdmin .bi,
-#menuMovilAdmin :is(.nav-link, .menu-admin-salir) .bi {
+#menuMovilAdmin .nav-link .bi {
     flex: 0 0 1.25rem;
     text-align: center;
+}
+
+#menuMovilAdmin .nav-link .bi {
     color: var(--app-acento);
 }
 
@@ -242,13 +255,14 @@
     color: inherit;
 }
 
-#menuMovilAdmin :is(.nav-link, .menu-admin-salir) {
+#menuMovilAdmin .nav-link {
+    min-height: 44px;
     padding: .7rem .8rem;
     border-radius: .55rem;
     color: var(--app-texto);
 }
 
-#menuMovilAdmin :is(.nav-link, .menu-admin-salir):hover {
+#menuMovilAdmin .nav-link:hover {
     background: var(--app-suave);
 }
 
@@ -264,19 +278,276 @@
     flex-direction: column;
 }
 
-#menuMovilAdmin .menu-admin-form-salir {
+#menuMovilAdmin .menu-admin-cuenta,
+.sidebar-animada .menu-admin-cuenta {
+    flex-shrink: 0;
     margin-top: auto;
     padding-top: .75rem;
     border-top: 1px solid var(--app-borde);
 }
 
-#menuMovilAdmin .menu-admin-salir {
-    justify-content: flex-start;
-    min-height: 44px;
-    border: 0;
+.sidebar-animada .menu-admin-cuenta {
+    border-color: var(--barra-borde);
 }
 
-#menuMovilAdmin .menu-admin-salir:focus-visible {
-    outline: 3px solid var(--app-foco);
+#menuMovilAdmin :is(.nav-link, .btn-close):focus-visible {
+    outline: 3px solid var(--agro-foco);
     outline-offset: -3px;
+}
+
+.administracion-ui .sidebar-animada {
+    --barra-foco: var(--agro-foco-barra);
+    overflow-y: auto;
+}
+
+#menuMovilAdmin .btn-close,
+.administracion-ui .navegacion-movil .navbar-toggler {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+/* Predios, Huertos y Cuarteles del Administrador. */
+.geografia-admin .geografia-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .65rem 1rem;
+}
+
+.geografia-admin .geografia-cabecera h1 {
+    margin: 0;
+}
+
+.geografia-pagina:has(.geografia-vacio-col) .geografia-cabecera > .btn {
+    display: none;
+}
+
+.geografia-admin .geografia-listado .card-title,
+.geografia-admin .geografia-vacio h2 {
+    color: var(--app-texto);
+}
+
+.geografia-admin .geografia-listado .card-text,
+.geografia-admin .geografia-vacio p {
+    color: var(--app-secundario);
+}
+
+.geografia-admin .geografia-listado .card-text strong {
+    color: var(--app-texto);
+    font-weight: 600;
+}
+
+.geografia-admin .geografia-vacio {
+    padding: clamp(1.35rem, 3vw, 2.25rem) 1rem;
+}
+
+.geografia-admin .geografia-vacio > .bi {
+    display: inline-block;
+    color: var(--app-acento);
+    font-size: 1.6rem;
+    margin-bottom: .5rem;
+}
+
+.geografia-admin .geografia-vacio h2 {
+    margin-bottom: .75rem;
+}
+
+.geografia-admin .modal-content {
+    border-radius: var(--agro-radio-superficie);
+}
+
+.geografia-admin .modal-dialog-scrollable .modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.geografia-admin .modal-title,
+.geografia-admin #descripcionConfirmarEliminacion {
+    overflow-wrap: anywhere;
+}
+
+.geografia-admin .modal .btn-close {
+    flex-shrink: 0;
+}
+
+.geografia-admin .modal .btn-close:focus-visible,
+.geografia-admin #modalConfirmarEliminacion .btn:focus-visible {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 2px;
+}
+
+.geografia-admin :is(.agro-modal-cabecera, #modalConfirmarEliminacion .modal-header) .btn-close:focus-visible {
+    outline-color: var(--agro-foco-barra);
+}
+
+.geografia-admin .geografia-pie-edicion {
+    justify-content: space-between;
+    gap: .65rem;
+}
+
+.geografia-admin .geografia-guardar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .4rem;
+    margin: 0;
+}
+
+.geografia-admin .geografia-pie-edicion > .btn-outline-danger {
+    flex: 0 0 auto;
+    order: -1;
+}
+
+@media (max-width: 575.98px) {
+    .geografia-admin .geografia-guardar {
+        flex-basis: 100%;
+        border-bottom: 1px solid var(--app-borde);
+        padding-bottom: .65rem;
+    }
+
+    .geografia-admin .geografia-pie-edicion > .btn-outline-danger {
+        order: 0;
+    }
+}
+
+.geografia-admin .geografia-icono-peligro {
+    color: var(--bs-danger-text-emphasis);
+}
+
+[data-bs-theme="light"] .geografia-admin .geografia-icono-peligro {
+    color: var(--bs-danger-border-subtle);
+}
+
+.geografia-admin .geografia-estado-neutro {
+    color: var(--app-secundario);
+    background: var(--app-suave);
+    border: 1px solid var(--app-borde);
+}
+
+.geografia-admin #modalConfirmarEliminacion .btn {
+    min-height: 44px;
+}
+
+.geografia-admin .agro-boton > .bi {
+    margin-inline-end: .25rem;
+}
+
+.geografia-admin .geografia-pie-edicion .btn-outline-danger {
+    --bs-btn-color: var(--app-error);
+    --bs-btn-border-color: var(--app-error);
+    --bs-btn-hover-color: var(--app-error);
+    --bs-btn-hover-border-color: var(--app-error);
+    --bs-btn-hover-bg: var(--bs-danger-bg-subtle);
+    --bs-btn-active-color: var(--app-error);
+    --bs-btn-active-border-color: var(--app-error);
+    --bs-btn-active-bg: var(--bs-danger-bg-subtle);
+}
+
+.geografia-admin .agro-formulario .modal-footer {
+    background-color: var(--app-superficie);
+}
+
+@media (min-width: 992px) {
+    .geografia-admin .geografia-cabecera {
+        padding-inline-end: 2.75rem;
+    }
+}
+
+/* Personal de Administrador y RR. HH. */
+.personal-ui .personal-cabecera,
+.personal-ui .personal-guardar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .65rem;
+}
+
+.personal-ui .personal-cabecera h1 { margin: 0; }
+
+.personal-ui .personal-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+}
+
+.personal-ui .personal-busqueda { flex: 1 1 14rem; }
+.personal-ui .personal-filtros details { flex: 3 1 39rem; min-width: 0; }
+.personal-ui .personal-filtros summary { display: none; }
+.personal-ui .personal-filtros-campos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .6rem;
+}
+.personal-ui .personal-filtros .gestion-filtro { flex-basis: 10rem; }
+.personal-ui .personal-buscar { display: none; }
+.personal-ui .personal-filtros summary:focus-visible,
+.personal-ui .modal .btn-close:focus-visible {
+    outline: 3px solid var(--agro-foco);
+    outline-offset: 2px;
+}
+
+.personal-ui .agro-modal-cabecera .btn-close:focus-visible { outline-color: var(--agro-foco-barra); }
+.personal-ui .personal-tarjeta .card-title { color: var(--app-texto); }
+.personal-ui .personal-tarjeta hr { margin: .7rem 0; }
+.personal-ui .acciones-personal .btn { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }
+.personal-ui .acciones-personal .personal-qr { min-width: 44px; min-height: 44px; font-size: 1rem; }
+.personal-ui .personal-vacio { padding: 1.75rem 1rem; }
+.personal-ui .personal-vacio > .bi { display: inline-block; color: var(--app-acento); font-size: 1.5rem; margin-bottom: .5rem; }
+.personal-ui .modal-title { overflow-wrap: anywhere; }
+.personal-ui .modal .btn-close { flex-shrink: 0; }
+.personal-ui .modal-dialog-scrollable .modal-content > form:first-of-type {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.personal-ui .personal-edicion-pie { align-items: start; justify-content: space-between; gap: .7rem; }
+.personal-ui .personal-guardar { justify-content: end; }
+.personal-ui .personal-estado-cuenta { min-width: 0; flex: 1 0 100%; padding-top: .65rem; border-top: 1px solid var(--app-borde); color: var(--app-secundario); }
+.personal-ui .personal-estado-cuenta .btn-outline-danger {
+    --bs-btn-color: var(--app-error);
+    --bs-btn-border-color: var(--app-error);
+    --bs-btn-hover-color: var(--app-error);
+    --bs-btn-hover-bg: var(--bs-danger-bg-subtle);
+    --bs-btn-hover-border-color: var(--app-error);
+}
+
+.personal-qr-ui #tarjetaQR { max-width: 420px; }
+.personal-qr-ui #codigoQR { width: fit-content; max-width: 100%; margin-inline: auto; background: white; line-height: 0; }
+.personal-qr-ui .accionesQR .btn { min-height: 44px; }
+
+@media (min-width: 992px) {
+    .personal-ui.administracion-ui .personal-cabecera { padding-inline-end: 2.75rem; }
+}
+
+@media (max-width: 767.98px) {
+    .personal-ui .personal-filtros { align-items: stretch !important; }
+    .personal-ui .personal-filtros details { flex-basis: 100%; }
+    .personal-ui .personal-filtros summary {
+        display: list-item;
+        width: fit-content;
+        padding: .65rem;
+        min-height: 44px;
+        color: var(--app-acento);
+        cursor: pointer;
+        font-weight: 600;
+    }
+    .personal-ui .personal-filtros details[open] .personal-filtros-campos { padding-top: .5rem; }
+    .personal-ui .personal-buscar { display: inline-flex; align-items: center; }
+    .personal-ui .personal-guardar { width: 100%; }
+    .personal-ui .personal-edicion-pie .btn { flex: 0 0 auto; }
+}
+
+@media print {
+    .personal-qr-ui #tarjetaQR {
+        background: white;
+        color: black;
+        border: 0;
+        box-shadow: none;
+    }
+    .personal-qr-ui #tarjetaQR h1,
+    .personal-qr-ui #tarjetaQR .text-muted { color: black !important; }
 }

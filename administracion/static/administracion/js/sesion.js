@@ -3,7 +3,7 @@
     'use strict';
     const script = document.currentScript;
     const urls = {...script.dataset};
-    if (window.AgroSesion?.version === 'sesion-5') return;
+    if (window.AgroSesion?.version === 'sesion-6') return;
     let pendiente = null, consultaActual = null, aviso, ultimaCuenta, navegando = false, relojAviso;
     let ultimaValidacion = -Infinity, siguienteIntento = 0, fallos = 0, ultimoError = '';
     const VIGENCIA_LECTURA = 30000, registros = [];
@@ -20,6 +20,7 @@
     let revision = leerRevision(), revisionPendiente = false, canal;
     try { if (typeof BroadcastChannel !== 'undefined') canal = new BroadcastChannel(CLAVE_REVISION); } catch (error) {}
     function recibirRevision(nueva) {
+        if (window.PlazoAgro && !PlazoAgro.vigente()) return;
         if (typeof nueva !== 'string' || nueva === revision) return;
         revision = nueva; revisionPendiente = true; ultimaValidacion = -Infinity; siguienteIntento = 0;
         if (privada() || publica()) ocultar();
@@ -44,6 +45,7 @@
     }
     function ocultar() { document.documentElement.classList.add('sesion-verificando'); }
     function retirarAviso() { clearTimeout(relojAviso); aviso?.remove(); aviso = null; }
+    document.addEventListener('agro-bloqueo', () => { navegando = true; suspender(); });
     function mostrar() {
         const revisada = bloqueada();
         revisionPendiente = false;
@@ -73,7 +75,7 @@
         else relojAviso = setTimeout(() => { if (pendiente && !navegando && !document.hidden) informar('Comprobando conexión…'); }, 2500);
     }
     function login() {
-        if (navegando) return;
+        if (navegando || (window.PlazoAgro && !PlazoAgro.vigente())) return;
         if (location.pathname === new URL(urls.login, location.origin).pathname) { mostrar(); return; }
         navegando = true;
         retirarAviso();
@@ -86,23 +88,23 @@
         location.replace(destino.href);
     }
     function conservarYSalirOffline(ruta) {
-        if (navegando) return;
+        if (navegando || (window.PlazoAgro && !PlazoAgro.vigente())) return;
         navegando = true;
         retirarAviso();
         ocultar();
         const destino = new URL(ruta, location.origin).href;
         if (document.dispatchEvent(new CustomEvent('agrokodit-sesion-offline', {cancelable: true, detail: {destino}}))) location.replace(destino);
     }
-    window.AgroSesion = {version: 'sesion-5', iniciarSesion: login,
+    window.AgroSesion = {version: 'sesion-6', iniciarSesion: login,
         // Solo códigos y tiempos de esta página: sin cuenta, URL, tokens ni contenido.
-        diagnostico: () => ({version: 'sesion-5', navegacion: tipoNavegacion(),
+        diagnostico: () => ({version: 'sesion-6', navegacion: tipoNavegacion(),
             online: navigator.onLine, oculta: document.hidden, enCurso: Boolean(pendiente),
             eventos: registros.map(r => ({...r}))}), errorConservacion: () => {
         navegando = false;
         informar('No pudimos conservar el borrador. Reintenta sin cerrar esta pantalla. Tus pendientes se conservan.', true);
     }};
     async function comprobar({restaurada = false, forzar = false, motivo = 'regreso'} = {}) {
-        if (navegando) return;
+        if (navegando || (window.PlazoAgro && !PlazoAgro.vigente())) return;
         if (!privada() && !publica() && !document.getElementById('formLogin')) return;
         // La restauración puede llegar mientras ya hay una lectura en curso:
         // ocultar entonces, sin lanzar una segunda solicitud.
@@ -153,7 +155,7 @@
                 if (respuesta.type === 'opaqueredirect' || (http >= 300 && http < 400)) throw fallo('REDIRECCION');
                 if (respuesta.status === 401) {
                     registrar(motivo, 'SESION_INVALIDA', inicio, http, servidor);
-                    if (privada() || publica()) login();
+                    if (privada() || publica()) window.PlazoAgro ? PlazoAgro.bloquear('Tu sesión ya no está activa') : login();
                     else mostrar();
                     return;
                 }

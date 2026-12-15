@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (ultimosPendientes === null) return;
         panel.querySelectorAll('[data-resumen-pendientes]').forEach(nodo => { nodo.textContent = String(ultimosPendientes); });
     }
-    document.addEventListener('jornada-pendientes', evento => { ultimosPendientes = evento.detail.pendientes; pendientesVisibles(); });
+    document.addEventListener('jornada-pendientes', evento => { ultimosPendientes = evento.detail.porCuadrilla ?? evento.detail.pendientes; pendientesVisibles(); });
     async function actualizar() {
         if (consultando || !navigator.onLine || !sucio) return;
         consultando = true;

@@ -17,7 +17,7 @@ def clave_geografica(valor):
     return forms.IntegerField(min_value=1, max_value=9223372036854775807).clean(valor)
 
 
-def _convertir_clave_geografica(modelo, valor):
+def convertir_clave_geografica(modelo, valor):
     if modelo._meta.pk.get_internal_type() == 'ObjectIdAutoField':
         return modelo._meta.pk.to_python(valor)
     return clave_geografica(valor)
@@ -25,7 +25,7 @@ def _convertir_clave_geografica(modelo, valor):
 
 def obtener_geografico(modelo, clave):
     try:
-        clave = _convertir_clave_geografica(modelo, clave)
+        clave = convertir_clave_geografica(modelo, clave)
     except ValidationError:
         raise Http404('Identificador de ubicación inválido.')
     return get_object_or_404(modelo, pk=clave)
@@ -35,7 +35,7 @@ class ReferenciaGeograficaField(forms.ModelChoiceField):
     def to_python(self, value):
         if value not in self.empty_values:
             modelo = self.queryset.model
-            value = _convertir_clave_geografica(modelo, value.pk if isinstance(value, modelo) else value)
+            value = convertir_clave_geografica(modelo, value.pk if isinstance(value, modelo) else value)
         return super().to_python(value)
 
 

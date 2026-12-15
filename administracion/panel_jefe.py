@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
@@ -15,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from .models import (AsignacionJefeCuadrilla, BinCuadrilla, Cuadrilla, Huerto,
+from .models import (AsignacionJefeCuadrilla, Asistencia, BinCuadrilla, Cuadrilla, Huerto,
                      JornadaCuadrilla, MiembroCuadrilla, RegistroCosecha, Trabajador)
 from .permisos import es_jefe_cuadrilla
 
@@ -47,6 +48,17 @@ def cuadrillas_del_jefe(usuario):
     return Cuadrilla.objects.filter(pk__in=claves).order_by('nombre')
 
 
+def elegible(persona, usuario, cuadrilla):
+    return bool(persona and usuario and usuario.is_active
+                and persona.cargo in ('Temporero/a', 'Temporero', 'TEMPORERO')
+                and persona.cuartel_asignado_id == cuadrilla.cuartel_id)
+
+
+def contar_marcas(estados):
+    return dict(total=len(estados), presentes=estados.count('P'),
+                ausentes=estados.count('A'), pendientes=estados.count(''))
+
+
 def resumen_produccion(cuadrilla, fecha):
     lunes = fecha - timedelta(days=fecha.weekday())
     jornadas = {j.pk: j for j in JornadaCuadrilla.objects.filter(
@@ -59,6 +71,21 @@ def resumen_produccion(cuadrilla, fecha):
     trabajadores = {t.pk: t for t in Trabajador.objects.filter(pk__in=list(ids))}
     usuarios = {u.pk: u for u in User.objects.filter(
         pk__in=[t.usuario_id for t in trabajadores.values()])}
+
+    # Aprovechar el mismo lote de integrantes, cuentas y jornadas del panel.
+    cerrada = any(j.fecha == fecha and j.cerrada_en for j in jornadas.values())
+    mostrar = getattr(settings, 'ASISTENCIA_ACTIVA', True)
+    marcas = dict(Asistencia.objects.filter(cuadrilla=cuadrilla, fecha=fecha)
+                  .values_list('trabajador_id', 'estado')) if mostrar else {}
+    editables = set()
+    if mostrar and fecha == timezone.localdate() and not cerrada:
+        for miembro in miembros:
+            persona = trabajadores.get(miembro.trabajador_id)
+            if persona and elegible(persona, usuarios.get(persona.usuario_id), cuadrilla):
+                editables.add(persona.pk)
+                marcas.setdefault(persona.pk, '')
+    asistencia = dict(conteo=contar_marcas(list(marcas.values())), cerrada=cerrada,
+                      editable=bool(editables))
 
     def nombre(clave):
         trabajador = trabajadores.get(clave)
@@ -94,7 +121,8 @@ def resumen_produccion(cuadrilla, fecha):
                           'unidad': dict(Huerto.UNIDADES_COSECHA).get(registro.unidad_aplicada, 'Unidad desconocida'),
                           'aporte': colectiva})
     for registro in bines:
-        for periodo in ['semana'] + (['dia'] if jornadas[registro.jornada_id].fecha == fecha else []):
+        registro.jornada = jornadas[registro.jornada_id]
+        for periodo in ['semana'] + (['dia'] if registro.jornada.fecha == fecha else []):
             periodos[periodo]['bines'] += 1
     for resumen in periodos.values():
         resumen['produccion'] = [
@@ -105,7 +133,7 @@ def resumen_produccion(cuadrilla, fecha):
     # No atribuir cosechas antiguas sin jornada usando la asignación actual del trabajador.
     historial.sort(key=lambda fila: (fila['fecha'], fila['hora'].isoformat() if fila['hora'] else ''), reverse=True)
     bines.sort(key=lambda registro: registro.registrada_en, reverse=True)
-    return {'dia': periodos['dia'], 'semana': periodos['semana'], 'desde': lunes,
+    return {'asistencia': asistencia, 'dia': periodos['dia'], 'semana': periodos['semana'], 'desde': lunes,
             'integrantes': sorted([{'nombre': nombre(m.trabajador_id)} for m in miembros], key=lambda m: m['nombre']),
             'historial': historial, 'bines': bines}
 
@@ -131,10 +159,14 @@ def panel(request):
             'asignadas': asignadas, 'cuadrilla_actual': cuadrilla, 'fecha': hoy, 'hoy': hoy,
             'error_fecha': 'Elige una fecha válida de hoy o anterior.',
         }, status=400)
+    from . import observaciones
     resumen = resumen_produccion(cuadrilla, fecha) if cuadrilla else None
+    obs = None
+    if cuadrilla and observaciones.activas():
+        obs = observaciones.contexto(cuadrilla, fecha, resumen['asistencia']['cerrada'])
     return render(request, 'administracion/jefe_cuadrilla.html', {
         'asignadas': asignadas, 'cuadrilla_actual': cuadrilla, 'fecha': fecha, 'hoy': hoy,
-        'resumen': resumen,
+        'obs': obs, 'resumen': resumen, 'asistencia': resumen['asistencia'] if resumen else None,
         'pagina': Paginator(resumen['historial'], 25).get_page(request.GET.get('pagina')) if resumen else None,
         'pagina_bines': Paginator(resumen['bines'], 25).get_page(request.GET.get('pagina_bines')) if resumen else None,
         'asignaciones_pendientes': not asignaciones_disponibles(),

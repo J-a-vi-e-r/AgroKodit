@@ -201,14 +201,19 @@ def registrar(datos):
     usuario.set_password(datos['password1'])
 
     if connection.vendor != 'djongo':
-        # Esta rama local permite comprobar rollback con SQLite aislado.
-        with transaction.atomic():
+        # El backend oficial necesita su propia transacción multidocumento.
+        atomic = transaction.atomic
+        if connection.vendor == 'mongodb':
+            from django_mongodb_backend.transaction import atomic
+        with atomic():
             _comprobar_codigo(datos['codigo'], datos['rut'], coleccion)
             identificador, reserva = invitaciones.reservar_invitacion(codigo=datos['codigo'], rut=datos['rut'])
             usuario.save(force_insert=True)
             Trabajador.objects.create(rut=datos['rut'], usuario=usuario, cargo='Temporero/a',
                                       cuartel_asignado=None)
             invitaciones.confirmar_uso(invitacion_id=identificador, reserva_uuid=reserva)
+        from .actividad import registrar as auditar
+        auditar(usuario, 'invitaciones', 'consumir', identificador, 'Alta de Temporero/a por invitación')
         return
 
     base = connection.connection

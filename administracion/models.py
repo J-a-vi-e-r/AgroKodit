@@ -184,7 +184,8 @@ class TrazabilidadCosecha(models.Model):
     # Extensión opcional: las consultas actuales no necesitan la colección nueva.
     entrega_uuid = models.UUIDField(primary_key=True, editable=False)
     recibida_en = models.DateTimeField(editable=False)
-    planillera_identificador = models.BigIntegerField(editable=False)
+    # Entero histórico o cadena hexadecimal del ObjectId, sin consultar la cuenta actual.
+    planillera_identificador = models.JSONField(editable=False)
     ubicacion_historica = models.TextField(editable=False)
     estado = models.CharField(max_length=20, default='CONFIRMADO', editable=False)
 
@@ -225,6 +226,25 @@ class MiembroCuadrilla(models.Model):
                 raise ValidationError({'trabajador': 'El trabajador debe estar asignado al cuartel de la cuadrilla.'})
 
 
+class Asistencia(models.Model):
+    # Una fila ausente también equivale a pendiente. Conservar la fila al
+    # corregir a pendiente permite detectar formularios desactualizados.
+    ESTADOS = [('', 'Pendiente'), ('P', 'Presente'), ('A', 'Ausente')]
+    cuadrilla = models.ForeignKey(Cuadrilla, on_delete=models.PROTECT)
+    fecha = models.DateField()
+    trabajador = models.ForeignKey(Trabajador, on_delete=models.PROTECT)
+    estado = models.CharField(max_length=1, choices=ESTADOS, blank=True)
+    responsable = models.ForeignKey(User, on_delete=models.PROTECT)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    actualizada_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['cuadrilla', 'fecha', 'trabajador'],
+                                    name='asistencia_diaria_unica'),
+        ]
+
+
 class JornadaCuadrilla(models.Model):
     id = models.UUIDField(primary_key=True, editable=False)
     cuadrilla = models.ForeignKey(Cuadrilla, on_delete=models.PROTECT)
@@ -242,6 +262,7 @@ class BinCuadrilla(models.Model):
     planillera = models.ForeignKey(User, on_delete=models.PROTECT)
     registrada_en = models.DateTimeField(default=timezone.now, editable=False)
     tarifa_aplicada = models.PositiveIntegerField()
+    ubicacion_historica = models.JSONField(null=True, editable=False)
 
 
 class ReporteJornada(models.Model):
@@ -320,3 +341,39 @@ class InvitacionTrabajador(models.Model):
             raise ValidationError('La invitación requiere una reserva antes de utilizarse.')
         if (self.estado == 'UTILIZADA') != (self.utilizada_en is not None):
             raise ValidationError('La fecha de uso no corresponde al estado de la invitación.')
+
+
+class ActividadAdministrativa(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    fecha = models.DateTimeField(default=timezone.now, editable=False)
+    responsable = models.CharField(max_length=24, editable=False)
+    rol = models.CharField(max_length=50, editable=False)
+    modulo = models.CharField(max_length=24, editable=False)
+    accion = models.CharField(max_length=32, editable=False)
+    entidad = models.CharField(max_length=36, editable=False)
+    detalle = models.CharField(max_length=180, blank=True, editable=False)
+
+    class Meta:
+        ordering = ['-fecha', '-id']
+        indexes = [
+            models.Index(fields=['-fecha', '-id'], name='actividad_fecha'),
+            models.Index(fields=['responsable', '-fecha', '-id'], name='actividad_autor'),
+            models.Index(fields=['modulo', '-fecha', '-id'], name='actividad_modulo'),
+            models.Index(fields=['accion', '-fecha', '-id'], name='actividad_accion'),
+        ]
+
+
+class ObservacionJornada(models.Model):
+    """Revisiones inmutables. El sello de cierre ocupa la siguiente versión."""
+    id = models.UUIDField(primary_key=True, editable=False)
+    cuadrilla = models.ForeignKey(Cuadrilla, on_delete=models.PROTECT)
+    fecha = models.DateField()
+    version = models.PositiveIntegerField()
+    texto = models.CharField(max_length=500, blank=True)
+    responsable = models.CharField(max_length=24)
+    nombre = models.CharField(max_length=310, blank=True)
+    momento = models.DateTimeField(default=timezone.now)
+    cierre = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['cuadrilla', 'fecha', '-version'], name='observacion_diaria')]

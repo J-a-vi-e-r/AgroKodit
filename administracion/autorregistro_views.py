@@ -134,5 +134,6 @@ def privacidad(request):
         }[regreso],
         'responsable': getattr(settings, 'PRIVACIDAD_RESPONSABLE', ''),
         'contacto': getattr(settings, 'PRIVACIDAD_CONTACTO', ''),
+        'demostracion_academica': getattr(settings, 'DEMOSTRACION_ACADEMICA', False),
         'politica_revisada': autorregistro.privacidad_configurada(),
     }, plantilla='registration/privacidad.html')

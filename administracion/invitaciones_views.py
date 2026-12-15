@@ -1,5 +1,5 @@
 """Administración privada de invitaciones; no incluye registro público de trabajadores."""
-from datetime import datetime
+from datetime import UTC, datetime
 import logging
 import uuid
 
@@ -47,10 +47,10 @@ class EmitirInvitacionForm(forms.Form):
 def _fila(datos, ahora):
     creacion = datos['creada_en']
     if isinstance(creacion, datetime) and timezone.is_naive(creacion):
-        creacion = timezone.make_aware(creacion, timezone.utc)
+        creacion = timezone.make_aware(creacion, UTC)
     vencimiento = datos['vence_en']
     if isinstance(vencimiento, datetime) and timezone.is_naive(vencimiento):
-        vencimiento = timezone.make_aware(vencimiento, timezone.utc)
+        vencimiento = timezone.make_aware(vencimiento, UTC)
     estado, estilo = 'Requiere revisión', 'warning'
     if datos['estado'] == 'UTILIZADA':
         estado, estilo = 'Utilizada', 'success'
@@ -68,7 +68,9 @@ def _fila(datos, ahora):
 @sensitive_variables('contexto')
 def _responder(request, contexto, status=200):
     respuesta = render(request, 'administracion/invitaciones.html', contexto, status=status)
-    respuesta['Referrer-Policy'] = 'no-referrer'
+    # Edge envía Origin null en el POST de un formulario con no-referrer.
+    formulario = contexto.get('formulario') is not None and not contexto.get('codigo_generado')
+    respuesta['Referrer-Policy'] = 'same-origin' if formulario else 'no-referrer'
     respuesta['X-Content-Type-Options'] = 'nosniff'
     return respuesta
 

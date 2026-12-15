@@ -3,6 +3,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!modalElemento) return;
 
     const modal = bootstrap.Modal.getOrCreateInstance(modalElemento);
+    const geografica = modalElemento.hasAttribute('data-eliminacion-geografica');
+    const titulo = modalElemento.querySelector('.modal-title span');
+    const tituloOriginal = titulo.textContent;
+    const cancelar = modalElemento.querySelector('.modal-footer [data-bs-dismiss]');
+    let botonEliminar = null;
     const nombre = document.getElementById('nombreElementoEliminar');
     const confirmar = document.getElementById('confirmarEliminacion');
     let modalAnterior = null;
@@ -57,14 +62,14 @@ document.addEventListener('DOMContentLoaded', function () {
             modalElemento.addEventListener('hidden.bs.modal', () => {
                 tarjeta?.remove(); ventanas.forEach(ventana => ventana.remove());
                 const lista = document.getElementById('listaHuertos');
-                if (lista && !lista.querySelector('[data-huerto-tarjeta]')) {
-                    const vacio = document.createElement('div'); vacio.className = 'col-12';
-                    const texto = document.createElement('p'); texto.className = 'alert alert-warning text-center';
-                    texto.textContent = 'Aún no tienes huertos registrados en el sistema.';
-                    vacio.append(texto); lista.replaceChildren(vacio);
+                const estadoVacio = document.getElementById('estadoVacioHuertos');
+                if (estadoVacio && !lista.querySelector('[data-huerto-tarjeta]')) {
+                    lista.replaceChildren(estadoVacio.content.cloneNode(true));
                 }
                 notificar(datos.mensaje || 'Huerto eliminado.');
-                document.querySelector('[data-bs-target="#modalNuevoHuerto"]')?.focus({preventScroll: true});
+                const crear = lista?.querySelector('.geografia-vacio .btn')
+                    ?? document.querySelector('[data-bs-target="#modalNuevoHuerto"]');
+                crear?.focus({preventScroll: true});
             }, {once: true});
             modal.hide();
         } catch (error) {
@@ -97,7 +102,11 @@ document.addEventListener('DOMContentLoaded', function () {
         evento.preventDefault();
         if (enviando) return;
         avisoError.hidden = true;
-        explicacion.textContent = formulario.hasAttribute('data-eliminacion-ajax') ?
+        if (geografica) {
+            titulo.textContent = formulario.dataset.tituloEliminacion || tituloOriginal;
+            botonEliminar = evento.submitter;
+        }
+        explicacion.textContent = !geografica && formulario.hasAttribute('data-eliminacion-ajax') ?
             'El servidor comprobará sus dependencias y protegerá el historial. Esta acción no se puede deshacer.' : explicacionOriginal;
         nombre.textContent = formulario.dataset.nombre;
         confirmar.setAttribute('form', formulario.id);
@@ -114,16 +123,25 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    if (geografica) {
+        modalElemento.addEventListener('shown.bs.modal', () => cancelar.focus());
+    }
     modalElemento.addEventListener('hide.bs.modal', evento => { if (enviando) evento.preventDefault(); });
     modalElemento.addEventListener('hidden.bs.modal', function () {
         confirmar.removeAttribute('form');
         confirmar.disabled = true;
         nombre.textContent = '';
+        titulo.textContent = tituloOriginal;
         confirmar.innerHTML = etiquetaConfirmar; confirmar.removeAttribute('aria-busy');
         avisoError.hidden = true;
         if (!enviando && modalAnterior) {
+            if (geografica && botonEliminar) {
+                const destino = botonEliminar;
+                modalAnterior.addEventListener('shown.bs.modal', () => destino.focus(), {once: true});
+            }
             bootstrap.Modal.getOrCreateInstance(modalAnterior).show();
         }
         modalAnterior = null;
+        botonEliminar = null;
     });
 });

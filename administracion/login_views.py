@@ -1,9 +1,7 @@
 from urllib.parse import urlsplit
-from datetime import timedelta
 
 from django.contrib.auth.views import LoginView
 from django.urls import resolve, reverse, Resolver404
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 
 from .permisos import (es_planillera, es_jefe_cuadrilla, es_recursos_humanos, panel_usuario,
@@ -38,9 +36,7 @@ class LoginAgroKODIT(LoginView):
         preparar = recordar and es_planillera(form.get_user()) and not es_administrador(form.get_user())
         self.request.session['preparar_jornada'] = preparar
         self.request.session['jornada_offline_autorizada'] = preparar
-        self.request.session['jornada_offline_hasta'] = (timezone.now() + timedelta(hours=24)).isoformat() if preparar else None
-        # Django 3.1 guarda el plazo como segundos, compatible con sesiones JSON.
-        self.request.session.set_expiry(86400 if recordar else 0)
+        self.request.session['jornada_offline_hasta'] = self.request.session['limite_absoluto'] if preparar else None
         # La marca pendiente es de presentación, no una decisión de autorización.
         from django.db import DatabaseError
         from django.core.exceptions import ValidationError

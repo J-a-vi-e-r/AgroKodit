@@ -16,13 +16,13 @@
             if (!boton) return;
             const seccion = boton.dataset.seccion;
             const nav = boton.closest('[data-bines]');
-            const tab = document.getElementById(seccion === 'cuadrillas' ? 'cuadrillas-tab' : 'entregas-tab');
+            const tab = document.getElementById(seccion + '-tab');
             if (!tab) {
-                if (navigator.onLine) location.assign(nav.dataset.bines);
+                if (navigator.onLine) location.assign(seccion === 'registros' ? '/planillera/?pestana=registros' : nav.dataset.bines);
                 else {
                     const texto = document.getElementById('textoAvisoJornada');
                     if (texto) {
-                        texto.textContent = 'Para registrar bines necesitas conexión.';
+                        texto.textContent = 'Bines y Registros requieren conexión.';
                         const toast = document.getElementById('avisoJornada');
                         toast.className = 'toast border-0 text-bg-warning';
                         window.bootstrap?.Toast.getOrCreateInstance(toast).show();
@@ -32,10 +32,27 @@
             }
             window.bootstrap?.Tab.getOrCreateInstance(tab).show();
             marcar(seccion);
-            document.getElementById(seccion === 'cuadrillas' ? 'cuadrillas-panel' : 'formRegistroCosecha')?.scrollIntoView({block: 'start'});
         });
-        document.addEventListener('shown.bs.tab', evento => marcar(evento.target.id === 'cuadrillas-tab' ? 'cuadrillas' : 'entregas'));
-        if (document.getElementById('cuadrillas-tab')?.classList.contains('active')) marcar('cuadrillas');
+        function activar(tab) {
+            const titulos = {entregas:'Registro rápido', cuadrillas:'Bines', registros:'Registros'};
+            const clave = tab.id.replace('-tab', '');
+            if (!Object.hasOwn(titulos, clave)) return;
+            marcar(clave);
+            document.getElementById('tituloOperacion').textContent = titulos[clave];
+            if (document.getElementById('registros-tab')) {
+                const url = new URL(location.href);
+                if (clave === 'entregas') url.searchParams.delete('pestana');
+                else url.searchParams.set('pestana', clave);
+                history.replaceState(history.state, '', url);
+            }
+        }
+        document.addEventListener('shown.bs.tab', evento => activar(evento.target));
+        const inicial = document.querySelector('.planillera-tabs .active');
+        if (inicial) {
+            if (new URL(location.href).searchParams.get('pestana') === 'registros' && document.getElementById('registros-tab'))
+                window.bootstrap?.Tab.getOrCreateInstance(document.getElementById('registros-tab')).show();
+            else activar(inicial);
+        }
         function mostrarPanel(grupo, seccion, guardarRuta = false) {
             const paneles = Array.from(document.querySelectorAll('[data-panel]')).filter(p => p.dataset.panelGrupo === grupo);
             if (!paneles.some(p => p.dataset.panel === seccion)) return false;

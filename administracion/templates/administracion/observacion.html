@@ -1,0 +1,32 @@
+{% load static %}
+<section class="card agro-superficie mt-3" id="observacion" aria-labelledby="tituloNota">
+    <div class="card-body agro-formulario text-break">
+        <h3 id="tituloNota" class="h5"><i class="bi bi-journal-text me-2" aria-hidden="true"></i>Observaciones de la jornada</h3>
+        <p class="small text-muted">{{ obs.grupo.nombre }} · {{ obs.fecha|date:"j M Y" }}</p>
+        <div id="lecturaNota">
+        {% if obs.nota.texto %}<p>{{ obs.nota.texto|linebreaksbr }}</p>
+        {% else %}<p>Sin observaciones.</p>{% endif %}
+        {% if obs.nota %}
+        <p class="small text-muted">{% if obs.nota.texto %}Último cambio{% else %}Retirada{% endif %} · {{ obs.nota.nombre|default:"Jefe de cuadrilla" }} · {{ obs.nota.momento|date:"d/m/Y H:i" }}</p>
+        {% endif %}
+        </div>
+        {% if obs.editable %}
+        <button type="button" class="btn btn-success agro-boton" id="abrirNota"><i class="bi bi-pencil me-1" aria-hidden="true"></i>{% if obs.nota.texto %}Editar observación{% else %}Agregar observación{% endif %}</button>
+        <form hidden method="post" action="{% url 'observacion' obs.grupo.pk %}" id="formNota" data-grupo="{{ obs.grupo.pk }}">
+            {% csrf_token %}
+            <input type="hidden" name="fecha" value="{{ obs.fecha|date:'Y-m-d' }}">
+            <input type="hidden" name="version" value="{{ obs.nota.version|default:0 }}">
+            <label for="textoNota" class="form-label">Anota solo información operativa. Evita datos personales sensibles.</label>
+            <textarea autocomplete="off" class="form-control" id="textoNota" name="texto" rows="3" required aria-describedby="cuentaNota">{{ obs.nota.texto }}</textarea>
+            <div class="small text-end my-2" id="cuentaNota"></div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-success agro-boton" value="guardar">Guardar</button>
+                <button type="button" class="btn agro-boton btn-outline-secondary" id="cancelarNota">Cancelar</button>
+                {% if obs.nota.texto %}<button class="btn agro-boton btn-outline-danger ms-auto" formnovalidate value="retirar">Retirar</button>{% endif %}
+            </div>
+        </form>
+        <script src="{% static 'administracion/js/observaciones.js' %}" defer></script>
+        {% else %}<span class="small"><i class="bi bi-lock" aria-hidden="true"></i> {% if obs.cerrada %}Jornada cerrada · {% endif %}Solo lectura</span>{% endif %}
+        <div role="status" tabindex="-1" class="mt-2" id="estadoNota"></div>
+    </div>
+</section>

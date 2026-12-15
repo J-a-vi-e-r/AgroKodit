@@ -7,6 +7,41 @@ from django.views.decorators.http import require_GET
 from django.conf import settings
 from django.db import connection
 from time import perf_counter
+from datetime import timedelta
+from secrets import token_hex
+
+from django.contrib.auth import logout
+from django.contrib.auth.signals import user_logged_in
+from django.dispatch import receiver
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+
+@receiver(user_logged_in, dispatch_uid='agro.plazo.absoluto')
+def iniciar_plazo(sender, request, **kwargs):
+    if request is None:
+        return
+    recordar = request.POST.get('mantener_sesion') == 'on'
+    fin = timezone.now() + timedelta(hours=24 if recordar else 8)
+    request.session['limite_absoluto'] = fin.isoformat()
+    # Referencia pública sin capacidad de autenticación, distinta en cada acceso.
+    request.session['marca_acceso'] = token_hex(16)
+    request.session['recordada'] = recordar
+    request.session.set_expiry(fin if recordar else 0)
+
+
+def limite(request):
+    return parse_datetime(request.session.get('limite_absoluto') or '')
+
+
+def validar_plazo(request):
+    if not getattr(request, 'session', {}).get('_auth_user_id'):
+        return
+    marca = request.session.get('marca_acceso')
+    fin = limite(request)
+    if not marca or not fin or timezone.now() >= fin or request.COOKIES.get('agro_bloqueo_' + marca):
+        logout(request)
+
 
 from .permisos import panel_usuario
 from .diagnostico_tiempos import seleccionada
@@ -27,6 +62,7 @@ class RespuestaPrivadaMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        validar_plazo(request)
         medir = settings.DEBUG and request.method == 'GET' and request.path in (
             '/', '/cuarteles/', '/trabajadores/', '/cuadrillas/', '/sesion/estado/')
         # Solo el diagnostico optativo amplía rutas; app conserva sus limites.

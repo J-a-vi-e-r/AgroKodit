@@ -10,7 +10,7 @@
     <header class="mb-3">
         <h1 class="h4 text-success fw-bold mb-1">Mi actividad</h1>
         <p class="small text-muted mb-0">{{ request.user.get_full_name }}</p>
-    </header>
+    {% if mostrar_reportes %}<a class="btn btn-outline-success agro-boton my-1" href="{% url 'panel_reportes' %}"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Mi reporte</a>{% endif %}</header>
     <div class="historial-estado small mb-2" id="estadoHistorial" role="status" aria-live="polite" aria-atomic="true">
         <span class="spinner-border spinner-border-sm historial-carga" id="cargaHistorial" aria-hidden="true" hidden></span>
         <span id="textoEstadoHistorial"></span>

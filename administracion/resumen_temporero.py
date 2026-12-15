@@ -13,11 +13,16 @@ from .servicios_cuadrillas import resumen_jornada
 
 
 def consulta_entregas(trabajador_id, desde, hasta, jornadas):
+    return RegistroCosecha.objects.filter(trabajador_id=trabajador_id).filter(
+        filtro_fechas(desde, hasta, jornadas))
+
+
+def filtro_fechas(desde, hasta, jornadas):
     # El margen UTC cubre los extremos del día local sin suponer un desfase fijo
     # ni crear medianoches inexistentes durante cambios de horario de verano.
     limite_inferior = datetime.combine(desde - timedelta(days=1), time.min, tzinfo=zona_utc.utc)
     limite_superior = datetime.combine(hasta + timedelta(days=2), time.min, tzinfo=zona_utc.utc)
-    return RegistroCosecha.objects.filter(trabajador_id=trabajador_id).filter(
+    return (
         Q(registrada_en__gte=limite_inferior, registrada_en__lt=limite_superior)
         | Q(registrada_en__isnull=True, fecha__gte=desde, fecha__lte=hasta)
         | Q(jornada_cuadrilla_id__in=jornadas)

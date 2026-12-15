@@ -1,3 +1,0 @@
-# Solo rama ensayo/django52-base-vacia. No instalar requirements.txt de Djongo.
--r requirements.backend-oficial.txt
-gunicorn==27.0.1

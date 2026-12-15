@@ -16,11 +16,15 @@ document.addEventListener('DOMContentLoaded', function () {
         resultadosBusqueda.replaceChildren(); estadoBusqueda.textContent = '';
         botonBusqueda.disabled = false;
     }
+    document.addEventListener('limpiar-busqueda', () => { campoBusqueda.value = ''; limpiarBusqueda(); });
     campoBusqueda.addEventListener('input', () => {
+        document.dispatchEvent(new Event('descartar-seleccion'));
         window.AgroFormatoRut.busqueda(campoBusqueda);
         limpiarBusqueda();
     });
     async function buscarTrabajador() {
+        if (campoBusqueda.disabled) return;
+        document.dispatchEvent(new Event('descartar-seleccion'));
         const intento = ++consultaActual;
         resultadosBusqueda.replaceChildren(); estadoBusqueda.textContent = 'Buscando…';
         botonBusqueda.disabled = true;
@@ -32,8 +36,9 @@ document.addEventListener('DOMContentLoaded', function () {
             for (const datos of resultado.trabajadores) {
                 const opcion = document.createElement('button');
                 opcion.type = 'button'; opcion.className = 'list-group-item list-group-item-action py-3';
-                opcion.textContent = datos.nombre + ' · ' + (datos.cuadrilla_nombre || 'Sin cuadrilla') + ' · ' + datos.cuartel;
+                opcion.textContent = datos.nombre + ' · ' + (datos.cuadrilla_nombre || 'Sin cuadrilla') + ' · ' + datos.cuartel + ' · ' + datos.huerto;
                 opcion.addEventListener('click', () => {
+                    if (intento !== consultaActual) return;
                     campoBusqueda.value = ''; limpiarBusqueda();
                     document.dispatchEvent(new CustomEvent('trabajador-buscado', {detail: datos}));
                 });
@@ -65,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
         boton.classList.toggle('btn-success', Boolean(datos));
         boton.classList.toggle('btn-outline-success', !datos);
         const enlaceQR = document.getElementById('verQR');
-        enlaceQR.hidden = !(datos && datos.qr_uuid);
+        enlaceQR.hidden = !(datos && datos.qr_uuid) || Boolean(window.AgroJornada?.usarCatalogo());
         if (!enlaceQR.hidden) enlaceQR.href = '/trabajadores/qr/' + encodeURIComponent(datos.qr_uuid) + '/';
         const eraCapacho = cantidad.readOnly;
         const capacho = Boolean(datos && datos.tipo_unidad === 'CAPACHO');
@@ -85,23 +90,22 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('nombreTrabajadorEntrega').textContent = /^[\d.\-\skK]+$/.test(nombre) ? 'Trabajador seleccionado' : nombre || 'Trabajador seleccionado';
         const cuadrilla = document.getElementById('cuadrillaEntrega');
         if (cuadrilla) {
-            cuadrilla.textContent = datos.cuadrilla_nombre || '';
-            document.getElementById('filaCuadrillaEntrega').hidden = !datos.cuadrilla_nombre;
+            cuadrilla.textContent = datos.cuadrilla_nombre || 'Sin cuadrilla';
+            document.getElementById('filaCuadrillaEntrega').hidden = false;
         }
         document.getElementById('cuartelEntrega').textContent = datos.cuartel;
         const predio = document.getElementById('predioEntrega');
         if (predio) predio.textContent = datos.predio || 'Nombre del predio no descargado.';
         document.getElementById('huertoEntrega').textContent = datos.huerto;
-        document.getElementById('tarifaEntrega').textContent = datos.tarifa === null
-            ? 'Asigna un cuartel antes de registrar.'
-            : datos.aporte ? '1 capacho como aporte a cuadrilla. Sin pago individual adicional.' : `${datos.unidad} · $${datos.tarifa} por unidad`;
+        document.getElementById('unidadEntrega').textContent = datos.aporte
+            ? 'Colectiva · 1 capacho por aporte' : 'Individual · ' + datos.unidad;
+
     }
     selector.addEventListener('change', function () {
         document.getElementById('id_trabajador_qr').value = '';
-        boton.disabled = (bloqueos.get(selector.value) || 0) > Date.now();
+        boton.disabled = true;
         if (operaciones.size) document.getElementById('id_entrega_uuid').value = operaciones.get(selector.value) || nuevoUUID();
         mostrarAsignacion();
-        if (selector.value) document.getElementById('registroManualCosecha').open = false;
     });
     document.addEventListener('trabajador-identificado', function (evento) {
         const datos = evento.detail;
@@ -109,22 +113,16 @@ document.addEventListener('DOMContentLoaded', function () {
         let opcion = Array.from(selector.options).find(item => item.value === datos.trabajador);
         if (!opcion) { opcion = new Option(datos.nombre, datos.trabajador); selector.add(opcion); }
         selector.value = datos.trabajador;
-        boton.disabled = (bloqueos.get(selector.value) || 0) > Date.now();
+        boton.disabled = true;
         document.getElementById('id_trabajador_qr').value = datos.qr_uuid;
         document.getElementById('errorRegistroCosecha').hidden = true;
         mostrarAsignacion();
-        document.getElementById('registroManualCosecha').open = false;
     });
     document.addEventListener('catalogo-offline', function (evento) {
         for (const datos of evento.detail) trabajadores[datos.trabajador] = datos;
     });
     mostrarAsignacion();
     // Opciones visuales: no intervenir en preparación, envíos ni datos locales.
-    const manual = document.getElementById('registroManualCosecha');
-    const movil = window.matchMedia('(max-width: 991.98px)');
-    function adaptarManual() { if (!manual.querySelector('[role="alert"]')) manual.open = !movil.matches; }
-    adaptarManual();
-    if (movil.addEventListener) movil.addEventListener('change', adaptarManual);
     const soporte = document.getElementById('soporteJornada');
     const abrirSoporte = document.getElementById('abrirSoporteJornada');
     abrirSoporte.addEventListener('click', function () {
@@ -144,10 +142,10 @@ document.addEventListener('DOMContentLoaded', function () {
         operaciones.set(trabajador, document.getElementById('id_entrega_uuid').value);
         boton.disabled = true;
         document.dispatchEvent(new CustomEvent('cosecha-enviada', {detail: {qr: (trabajadores[trabajador] || {}).qr_uuid, fecha: Date.now()}}));
-        setTimeout(() => { if (selector.value === trabajador) boton.disabled = false; }, 5000);
+
     });
     window.addEventListener('pageshow', function () {
         bloqueos.clear();
-        boton.disabled = false;
+        if (!selector.value) boton.disabled = true;
     });
 });

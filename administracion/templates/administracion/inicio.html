@@ -1,7 +1,7 @@
 {% extends 'administracion/base.html' %}
 {% load static presentacion %}
-{% block estilos_pagina %}{% if administrador_agrokodit %}<link rel="stylesheet" href="{% static 'administracion/css/inicio_admin.css' %}">{% else %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endif %}{% endblock %}
-{% block clase_body %}{% if administrador_agrokodit %}inicio-admin-ui{% else %}temporero-ui{% endif %}{% endblock %}
+{% block estilos_pagina %}{% if administrador_agrokodit %}<link rel="stylesheet" href="{% static 'administracion/css/inicio_admin.css' %}?v=identidad-1">{% else %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endif %}{% endblock %}
+{% block clase_body %}{% if administrador_agrokodit %}agro-identidad{% else %}temporero-ui{% endif %}{% endblock %}
 
 {% block contenido %}
 <div class="container mt-5{% if administrador_agrokodit %} gestion-pagina inicio-admin{% else %} temporero-page{% endif %}">
@@ -10,15 +10,15 @@
     {% if administrador_agrokodit %}
         {% include 'administracion/avisos_integridad.html' %}
         {% if reportes_preparados %}<a class="btn btn-outline-success mb-3" href="{% url 'reportes_jornada' %}">Reportes de jornada</a>{% endif %}
-        <header class="inicio-admin-encabezado">
+        <header class="agro-cabecera">
             <h1>Panel principal</h1>
-            <p>Tarifas y unidades por huerto.</p>
+            {% if mostrar_estadisticas %}<button class="btn btn-success agro-boton" type="button" data-bs-toggle="modal" data-bs-target="#resumenGeneral"><i class="bi bi-graph-up me-2" aria-hidden="true"></i>Resumen general</button>{% endif %}
         </header>
 
         <div class="row g-3 mb-4">
             {% for huerto in lista_huertos %}
             <div class="col-md-4">
-                <div class="card h-100 inicio-admin-tarjeta">
+                <div class="card h-100 inicio-admin-tarjeta agro-superficie agro-superficie-interactiva">
                     <div class="card-body p-4">
                         <h2 class="h5 fw-bold mb-1">{{ huerto.nombre }}</h2>
                         <p class="text-muted small mb-3"><i class="bi bi-geo-alt"></i>{{ huerto.predio.nombre }}</p>
@@ -31,7 +31,7 @@
                             </span>
                         </div>
 
-                        <button class="btn btn-success btn-sm w-100 mt-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalTarifa{{ huerto.id }}">
+                        <button class="btn btn-success btn-sm w-100 mt-3 fw-semibold agro-boton agro-boton-secundario" data-bs-toggle="modal" data-bs-target="#modalTarifa{{ huerto.id }}">
                             <i class="bi bi-currency-dollar"></i> Cambiar tarifa
                         </button>
                     </div>
@@ -39,9 +39,9 @@
             </div>
             {% empty %}
             <div class="col-12">
-                <div class="inicio-admin-vacio text-center">
+                <div class="inicio-admin-vacio agro-vacio text-center">
                     <h2 class="h5 mb-3">Aún no hay huertos</h2>
-                    <a href="{% url 'huertos' %}" class="btn btn-success">Crear huerto</a>
+                    <a href="{% url 'huertos' %}" class="btn btn-success agro-boton">Crear huerto</a>
                 </div>
             </div>
             {% endfor %}
@@ -121,12 +121,25 @@
 {% endblock %}
 
 {% block modales %}
+{% if administrador_agrokodit and mostrar_estadisticas %}
+<div class="modal fade" id="resumenGeneral" data-serie="general" tabindex="-1" aria-labelledby="tituloGeneral">
+    <div class="modal-dialog modal-lg modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content agro-superficie">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="tituloGeneral">Producción general</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% include 'administracion/estadisticas_recursos.html' %}
 {% if administrador_agrokodit %}
     {% for huerto in lista_huertos %}
         <div class="modal fade" id="modalTarifa{{ huerto.id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow">
-                    <div class="modal-header inicio-admin-modal-header">
+                    <div class="modal-header agro-modal-cabecera">
                         <h5 class="modal-title fw-bold">Tarifa: {{ huerto.nombre }}</h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>

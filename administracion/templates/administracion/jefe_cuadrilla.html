@@ -1,16 +1,13 @@
-{% extends 'administracion/base.html' %}
-{% load static %}
-{% block titulo %}Mis Cuadrillas - AgroKODIT{% endblock %}
-{% block clase_body %}jefe-ui{% endblock %}
-{% block estilos_pagina %}<link rel="stylesheet" href="{% static 'administracion/css/perfiles.css' %}?v=perfiles-3">{% endblock %}
+{% extends 'administracion/base_jefe.html' %}
+{% block titulo %}Mis cuadrillas - AgroKODIT{% endblock %}
 {% block contenido %}
 <div class="container py-4 mb-4 jefe-page">
-    <h1 class="h2 text-success fw-bold"><i class="bi bi-people-fill me-2" aria-hidden="true"></i>Mis Cuadrillas</h1>
-    <p class="text-muted">Integrantes y producción de tus cuadrillas.</p>
+    <h1 class="h2 text-success fw-bold"><i class="bi bi-people-fill me-2" aria-hidden="true"></i>Mis cuadrillas</h1>
+    <p class="text-muted">{% if mostrar_asistencia %}Asistencia, integrantes y producción.{% else %}Integrantes y producción.{% endif %}</p>
     {% if asignaciones_pendientes %}<div class="alert alert-warning" role="status">La consulta está pendiente de habilitación. Contacta al administrador.</div>{% endif %}
     {% if error_fecha %}<div class="alert alert-danger" role="alert">{{ error_fecha }}</div>{% endif %}
     {% if asignadas %}
-    <form method="get" class="card shadow-sm mb-4 jefe-filtros">
+    <form method="get" class="card agro-superficie agro-formulario mb-3 jefe-filtros">
         <input type="hidden" name="seccion" value="resumen">
         <div class="card-body"><div class="row g-3 align-items-end">
             <div class="col-12 col-md-6">
@@ -23,11 +20,11 @@
                 <label class="form-label fw-semibold" for="fechaJefe">Fecha de consulta</label>
                 <input id="fechaJefe" name="fecha" type="date" class="form-control" value="{{ fecha|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}" required>
             </div>
-            <div class="col-4 col-md-2"><button class="btn btn-success w-100" type="submit">Consultar</button></div>
+            <div class="col-4 col-md-2"><button class="btn btn-success agro-boton w-100" type="submit">Consultar</button></div>
         </div></div>
     </form>
     {% elif not asignaciones_pendientes %}
-    <div class="alert alert-info" role="status">No tienes cuadrillas asignadas. Solicita al administrador que te asigne como responsable.</div>
+    <div class="agro-vacio p-4" role="status">No tienes cuadrillas asignadas. Solicita al administrador que te asigne como responsable.</div>
     {% endif %}
     {% if resumen %}
     <nav class="nav nav-pills d-lg-none gap-2 mb-3 secciones-jefe" aria-label="Secciones de cuadrilla">
@@ -36,12 +33,22 @@
         <a class="nav-link" href="?seccion=registros" data-panel-grupo="jefe" data-panel-enlace="registros">Registros</a>
     </nav>
     <section aria-labelledby="tituloCuadrillaJefe" class="mb-4" data-panel-grupo="jefe" data-panel="resumen">
-        <h2 id="tituloCuadrillaJefe" class="h4 text-success">{{ cuadrilla_actual.nombre }}</h2>
+        <h2 id="tituloCuadrillaJefe" class="h4 text-success">{{ cuadrilla_actual.nombre }}</h2>{% if mostrar_reportes %}<a class="btn btn-outline-success agro-boton my-1" href="{% url 'panel_reportes' %}?cuadrilla={{ cuadrilla_actual.pk }}&amp;desde={{ fecha|date:'Y-m-d' }}&amp;seccion=resumen"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reportes</a>{% endif %}
         <p class="mb-1"><strong>Asignación actual:</strong> {{ cuadrilla_actual.cuartel.huerto.predio.nombre }} · {{ cuadrilla_actual.cuartel.huerto.nombre }} · {{ cuadrilla_actual.cuartel.nombre }}</p>
-        <p class="small text-muted">{{ cuadrilla_actual.get_modalidad_pago_display }}. Bines y entregas se muestran por separado. Panel de consulta.</p>
+        <p class="small text-muted">{{ cuadrilla_actual.get_modalidad_pago_display }}. Bines y entregas se muestran por separado.</p>
+        {% if mostrar_asistencia %}
+        <section class="agro-superficie resumen-asistencia mb-3 p-3">
+            <div>
+                <h3 class="h5">Asistencia · {{ fecha|date:"d M" }}</h3>
+                {% include 'administracion/conteo_asistencia.html' with conteo=asistencia.conteo %}
+                {% if fecha != hoy or asistencia.cerrada %}<small>Solo marcaciones registradas.</small>{% endif %}
+            </div>
+            <a class="btn btn-success agro-boton" href="{% url 'asistencia_jefe' cuadrilla_actual.pk %}?fecha={{ fecha|date:'Y-m-d' }}"><i class="bi bi-person-check me-1"></i>{% if asistencia.editable %}Tomar asistencia{% else %}Consultar asistencia{% endif %}</a>
+        </section>
+        {% endif %}
         <div class="row g-3">
             <div class="col-12 col-md-6">
-                <div class="card h-100 shadow-sm border-success"><div class="card-body">
+                <div class="card h-100 agro-superficie"><div class="card-body">
                     <h3 class="h5">Producción diaria</h3>
                     <p class="small text-muted">{{ fecha|date:'d/m/Y' }} · {{ resumen.dia.entregas }} entregas</p>
                     <p class="fs-4 text-success fw-bold">{{ resumen.dia.bines }} {% if resumen.dia.bines == 1 %}bin completado{% else %}bines completados{% endif %}</p>
@@ -50,7 +57,7 @@
                 </div></div>
             </div>
             <div class="col-12 col-md-6">
-                <div class="card h-100 shadow-sm border-success"><div class="card-body">
+                <div class="card h-100 agro-superficie"><div class="card-body">
                     <h3 class="h5">Producción semanal</h3>
                     <p class="small text-muted">{{ resumen.desde|date:'d/m/Y' }} al {{ fecha|date:'d/m/Y' }} · {{ resumen.semana.entregas }} entregas</p>
                     <p class="fs-4 text-success fw-bold">{{ resumen.semana.bines }} {% if resumen.semana.bines == 1 %}bin completado{% else %}bines completados{% endif %}</p>
@@ -59,14 +66,15 @@
                 </div></div>
             </div>
         </div>
+        {% if obs %}{% include 'administracion/observacion.html' %}{% endif %}
     </section>
-    <section class="card shadow-sm mb-4" aria-labelledby="tituloIntegrantesJefe" data-panel-grupo="jefe" data-panel="integrantes" hidden><div class="card-body">
+    <section class="card agro-superficie mb-4" aria-labelledby="tituloIntegrantesJefe" data-panel-grupo="jefe" data-panel="integrantes" hidden><div class="card-body">
         <h2 id="tituloIntegrantesJefe" class="h5 text-success">Integrantes actuales ({{ resumen.integrantes|length }})</h2>
         <ul class="mb-0 integrantes-jefe">{% for integrante in resumen.integrantes %}<li><i class="bi bi-person text-success" aria-hidden="true"></i><span>{{ integrante.nombre }}</span></li>{% empty %}<li class="text-muted">No hay trabajadores asignados.</li>{% endfor %}</ul>
     </div></section>
     <div class="registros-jefe">
-    <section class="card shadow-sm mb-4" aria-labelledby="tituloEntregasJefe" data-panel-grupo="jefe" data-panel="registros" hidden><div class="card-body">
-        <h2 id="tituloEntregasJefe" class="h5 text-success">Entregas de la semana</h2>
+    <section class="card agro-superficie mb-4" aria-labelledby="tituloEntregasJefe" data-panel-grupo="jefe" data-panel="registros" hidden><div class="card-body">
+        <h2 id="tituloEntregasJefe" class="h5 text-success">Entregas de la semana</h2>{% if mostrar_reportes %}<a class="btn btn-outline-success agro-boton my-1" href="{% url 'panel_reportes' %}?cuadrilla={{ cuadrilla_actual.pk }}&amp;desde={{ fecha|date:'Y-m-d' }}&amp;seccion=registros"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reportes</a>{% endif %}
         <p class="small text-muted">Horas de captura en Chile. Solo se incluyen entregas vinculadas a jornadas de esta cuadrilla; las antiguas sin ese vínculo no se atribuyen por la asignación actual.</p>
         <div class="table-responsive"><table class="table align-middle">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Hora</th><th scope="col">Trabajador</th><th scope="col">Cantidad</th><th scope="col">Unidad</th><th scope="col">Tipo</th></tr></thead>
@@ -78,7 +86,7 @@
             {% if pagina.has_next %}<a class="btn btn-outline-success" href="?seccion=registros&amp;cuadrilla={{ cuadrilla_actual.pk }}&amp;fecha={{ fecha|date:'Y-m-d' }}&amp;pagina={{ pagina.next_page_number }}&amp;pagina_bines={{ pagina_bines.number }}">Siguiente</a>{% endif %}
         </nav>{% endif %}
     </div></section>
-    <section class="card shadow-sm" aria-labelledby="tituloBinesJefe" data-panel-grupo="jefe" data-panel="registros" hidden><div class="card-body">
+    <section class="card agro-superficie" aria-labelledby="tituloBinesJefe" data-panel-grupo="jefe" data-panel="registros" hidden><div class="card-body">
         <h2 id="tituloBinesJefe" class="h5 text-success">Bines completados de la semana</h2>
         <div class="table-responsive"><table class="table align-middle mb-0">
             <thead><tr><th scope="col">Fecha de jornada</th><th scope="col">Hora de registro</th><th scope="col">Cantidad</th></tr></thead>

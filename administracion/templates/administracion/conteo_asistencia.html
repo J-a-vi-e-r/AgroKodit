@@ -1,0 +1,6 @@
+<div class="conteo-asistencia" aria-live="polite" aria-atomic="true">
+    <span><strong>{{ conteo.total }}</strong> {% if cerrada or asistencia.cerrada or fecha != hoy %}Marcas{% else %}Total{% endif %}</span>
+    <span><strong data-cuenta="P">{{ conteo.presentes }}</strong> Presentes</span>
+    <span><strong data-cuenta="A">{{ conteo.ausentes }}</strong> Ausentes</span>
+    <span><strong data-cuenta="">{{ conteo.pendientes }}</strong> Pendientes</span>
+</div>

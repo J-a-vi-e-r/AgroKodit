@@ -18,7 +18,7 @@ from .forms import trabajadores_cosecha
 from .models import Trabajador
 from .permisos import (es_planillera, puede_gestionar_personal_lectura as puede_gestionar_personal,
                        es_administrador_lectura as es_administrador)
-from .servicios_cuadrillas import datos_modalidad, miembro_actual, obtener_jornada
+from .servicios_cuadrillas import datos_modalidad, disponibilidad, motivo_cierre
 
 
 def clave_rut_busqueda(valor):
@@ -30,7 +30,7 @@ def texto_busqueda(valor):
     return ''.join(c for c in unicodedata.normalize('NFD', valor.casefold()) if not unicodedata.combining(c))
 
 
-def datos_identificacion(trabajador):
+def datos_identificacion(trabajador, miembro=None):
     cuartel = trabajador.cuartel_asignado
     huerto = cuartel.huerto if cuartel else None
     return {
@@ -40,7 +40,9 @@ def datos_identificacion(trabajador):
         'cuartel': cuartel.nombre if cuartel else 'Sin cuartel asignado',
         'huerto': huerto.nombre if huerto else '', 'predio': huerto.predio.nombre if huerto else '',
         'unidad': huerto.get_tipo_unidad_display() if huerto else '',
-        'tipo_unidad': huerto.tipo_unidad if huerto else '', 'tarifa': huerto.tarifa_pago if huerto else None,
+        'tipo_unidad': huerto.tipo_unidad if huerto else '',
+        'cuadrilla_id': str(miembro.cuadrilla_id) if miembro else None,
+        'cuartel_id': str(trabajador.cuartel_asignado_id),
         **datos_modalidad(trabajador),
     }
 
@@ -65,7 +67,7 @@ def buscar(request):
     rut = clave_rut_busqueda(consulta)
     es_rut = bool(re.fullmatch(r'[0-9]{1,8}[0-9K]', rut))
     coincide_nombre_ajeno = False
-    coincide_sin_jornada = False
+    cierres = set()
     for trabajador in autorizados:
         usuario = usuarios.get(trabajador.usuario_id)
         if usuario is None:
@@ -75,19 +77,14 @@ def buscar(request):
             continue
         # Reutilizar el usuario consultado; no abrir una consulta por cada nombre.
         trabajador.usuario = usuario
-        cuartel = trabajador.cuartel_asignado
-        if cuartel is None:
+        try:
+            miembro, jornada = disponibilidad(request.user, trabajador)
+        except PermissionDenied:
             continue
-        miembro = miembro_actual(trabajador)
-        if miembro:
-            grupo = miembro.cuadrilla
-            if grupo.planillera_id != request.user.pk or grupo.cuartel_id != cuartel.pk:
-                continue
-            jornada = obtener_jornada(grupo)
-            if jornada and jornada.cerrada_en:
-                coincide_sin_jornada = True
-                continue
-        encontrados.append(datos_identificacion(trabajador))
+        if motivo := motivo_cierre(jornada):
+            cierres.add(motivo)
+            continue
+        encontrados.append(datos_identificacion(trabajador, miembro))
         if es_rut or len(encontrados) == 20:
             break
     if not encontrados and not es_rut:
@@ -101,8 +98,9 @@ def buscar(request):
             for p in palabras) for t in perfiles)
     mensaje = ''
     if not encontrados:
-        mensaje = ('No encontramos un trabajador autorizado con ese RUT.' if es_rut else
-                   'La jornada de este trabajador ya está cerrada.' if coincide_sin_jornada else
+        mensaje = (next(iter(cierres)) if len(cierres) == 1 else
+                   'Las jornadas coincidentes ya están cerradas.' if cierres else
+                   'No encontramos un trabajador autorizado con ese RUT.' if es_rut else
                    'Hay trabajadores registrados con ese nombre, pero no pertenecen a tus cuadrillas o cuarteles asignados'
                    if coincide_nombre_ajeno else
                    'No encontramos trabajadores con ese nombre')
@@ -125,7 +123,10 @@ def mi_qr_datos(request):
         return JsonResponse({'error': 'Inicia sesión para abrir tu QR.'}, status=401)
     if not temporero(request.user):
         return JsonResponse({'error': 'Esta opción corresponde al QR propio de Temporero/a.'}, status=403)
-    hasta = min(timezone.now() + timedelta(hours=24), request.session.get_expiry_date())
+    from .sesion_views import limite
+    hasta = limite(request)
+    if not hasta or hasta <= timezone.now():
+        return JsonResponse({'error': 'Vuelve a iniciar sesión.'}, status=401)
     return JsonResponse({'qr': str(request.user.trabajador.qr_uuid), 'hasta': hasta.isoformat()})
 
 
@@ -157,9 +158,15 @@ def identificar(request):
     except ValidationError:
         return JsonResponse({'error': 'El QR no contiene un identificador válido.'}, status=400)
     trabajador = trabajadores_cosecha(request.user).filter(qr_uuid=identificador).first()
-    if trabajador is None:
+    try:
+        if trabajador is None:
+            raise PermissionDenied
+        miembro, jornada = disponibilidad(request.user, trabajador)
+        if motivo := motivo_cierre(jornada):
+            return JsonResponse({'error': motivo}, status=409)
+    except PermissionDenied:
         return JsonResponse({'error': 'Este trabajador no está autorizado para tu jornada. Revisa las asignaciones.'}, status=404)
-    return JsonResponse(datos_identificacion(trabajador))
+    return JsonResponse(datos_identificacion(trabajador, miembro))
 
 
 @login_required
