@@ -46,7 +46,6 @@ class TrabajadorField(forms.ModelChoiceField):
 class BinCuadrillaForm(forms.Form):
     cuadrilla = forms.ModelChoiceField(queryset=None, widget=forms.Select(attrs={'class': 'form-select'}))
     entrega_uuid = forms.UUIDField(widget=forms.HiddenInput())
-    confirmar = forms.BooleanField(required=False, label='Confirmo que todos los bines y aportes de hoy están registrados.')
 
     def __init__(self, *args, usuario, **kwargs):
         from .servicios_cuadrillas import cuadrillas_asignadas
@@ -109,62 +108,55 @@ class CuadrillaForm(forms.Form):
     trabajadores = forms.ModelMultipleChoiceField(queryset=Trabajador.objects.none(), required=False,
                                                  label='Trabajadores', widget=forms.CheckboxSelectMultiple())
 
-    def __init__(self, *args, instancia=None, datos_lectura=None, **kwargs):
+    def __init__(self, *args, instancia=None, datos_lectura=None, solo_validar=False, **kwargs):
         from .models import Cuartel, MiembroCuadrilla
         from .models import AsignacionJefeCuadrilla
         from .panel_jefe import asignaciones_disponibles
         from .permisos import CARGOS_JEFE_CUADRILLA
         self.instancia = instancia
         super().__init__(*args, **kwargs)
-        # Precargar relaciones mediante consultas separadas evita N+1 sin JOIN en Djongo.
-        self.fields['cuartel'].queryset = Cuartel.objects.order_by('nombre').prefetch_related('huerto__predio')
-        # Solo formularios sin datos enviados: informacion comun del mismo GET.
-        # Un POST nunca confia en esta instantanea, tampoco si un llamador la pasa.
-        self.datos_lectura = None
-        if not self.is_bound:
-            self.datos_lectura = datos_lectura if datos_lectura is not None else {
-                'perfiles': list(Trabajador.objects.all()),
-                'activos': set(User.objects.filter(is_active__in=[True]).values_list('pk', flat=True)),
-                'miembros': list(MiembroCuadrilla.objects.all()),
+        cuarteles = Cuartel.objects.order_by('nombre')
+        self.fields['cuartel'].queryset = cuarteles.prefetch_related('huerto')
+        # Compartir solo lecturas del mismo GET. Cada envío obtiene su propio catálogo.
+        sin_integrantes = solo_validar and self.is_bound and not self['trabajadores'].value()
+        if self.is_bound or datos_lectura is None:
+            usuarios = User.objects.only('first_name', 'last_name', 'username', 'is_active').order_by('first_name', 'username')
+            perfiles = Trabajador.objects.only('usuario_id', 'cargo', 'cuartel_asignado_id')
+            datos_lectura = {
+                'usuarios': {} if sin_integrantes else {u.pk: u for u in usuarios},
+                'perfiles': {p.pk: p for p in perfiles},
+                'miembros': [] if sin_integrantes else list(MiembroCuadrilla.objects.all()),
                 'supervision': asignaciones_disponibles(),
             }
-        perfiles = self.datos_lectura['perfiles'] if self.datos_lectura is not None else list(Trabajador.objects.all())
-        ids_planilleras = [perfil.usuario_id for perfil in perfiles
-                          if perfil.cargo.strip().casefold() == 'planillera/o']
-        self.fields['planillera'].queryset = User.objects.filter(pk__in=ids_planilleras, is_active__in=[True]).order_by('first_name', 'username')
-        self.asignaciones_habilitadas = (self.datos_lectura['supervision'] if self.datos_lectura is not None
-                                        else asignaciones_disponibles())
-        ids_jefes = [perfil.usuario_id for perfil in perfiles
-                     if perfil.cargo.strip().casefold() in CARGOS_JEFE_CUADRILLA]
-        self.fields['jefe'].queryset = User.objects.filter(pk__in=ids_jefes, is_active__in=[True]).order_by('first_name', 'username')
+        self.datos_lectura = datos_lectura
+        usuarios = datos_lectura['usuarios']
+        perfiles = datos_lectura['perfiles']
+        miembros = datos_lectura['miembros']
+        self.asignaciones_habilitadas = datos_lectura['supervision']
         self.fields['jefe'].disabled = not self.asignaciones_habilitadas
-        miembros = self.datos_lectura['miembros'] if self.datos_lectura is not None else MiembroCuadrilla.objects.all()
-        ocupados = {miembro.trabajador_id for miembro in miembros
-                    if instancia is None or miembro.cuadrilla_id != instancia.pk}
-        if self.datos_lectura is not None:
-            # Mismos cargos exactos y cuentas activas que trabajadores_cosecha().
-            disponibles = {p.pk for p in perfiles if p.usuario_id in self.datos_lectura['activos']
-                           and p.cargo in ('Temporero/a', 'Temporero', 'TEMPORERO') and p.pk not in ocupados}
-        else:
-            disponibles = {trabajador.pk for trabajador in trabajadores_cosecha() if trabajador.pk not in ocupados}
-        if instancia is not None:
-            # Conservar integrantes actuales inactivos al editar la cuadrilla; no
-            # permitir nuevas incorporaciones de inactivos ni perder vínculos en silencio.
-            if self.datos_lectura is not None:
-                actuales = [m.trabajador_id for m in miembros if m.cuadrilla_id == instancia.pk]
-                actuales_ids = set(actuales)
-                disponibles.update(p.pk for p in perfiles if p.pk in actuales_ids
-                                    and p.cargo in ('Temporero/a', 'Temporero', 'TEMPORERO'))
-            else:
-                actuales = list(MiembroCuadrilla.objects.filter(cuadrilla_id=instancia.pk).values_list('trabajador_id', flat=True))
-                disponibles.update(Trabajador.objects.filter(pk__in=actuales,
-                    cargo__in=['Temporero/a', 'Temporero', 'TEMPORERO']).values_list('pk', flat=True))
-        self.fields['trabajadores'].queryset = Trabajador.objects.filter(pk__in=disponibles).order_by('rut').prefetch_related('usuario', 'cuartel_asignado')
-        self.candidatos_lectura = None
-        if self.datos_lectura is not None:
-            from django.db.models import prefetch_related_objects
-            self.candidatos_lectura = sorted((p for p in perfiles if p.pk in disponibles), key=lambda p: p.pk)
-            prefetch_related_objects(self.candidatos_lectura, 'usuario', 'cuartel_asignado')
+        cargos = {p.usuario_id: p.cargo.strip().casefold() for p in perfiles.values()}
+        for nombre, roles in (('planillera', ('planillera/o',)), ('jefe', CARGOS_JEFE_CUADRILLA)):
+            campo = self.fields[nombre]
+            ids = {pk for pk, cargo in cargos.items() if cargo in roles}
+            campo.queryset = User.objects.filter(pk__in=list(ids), is_active__in=[True]).order_by('first_name', 'username')
+            if not self.is_bound:
+                opciones = [u for u in usuarios.values() if u.is_active and u.pk in ids]
+                campo.choices = [('', campo.empty_label)] + [(u.pk, campo.label_from_instance(u)) for u in opciones]
+
+        ocupados = {m.trabajador_id for m in miembros if not instancia or m.cuadrilla_id != instancia.pk}
+        actuales = [m.trabajador_id for m in miembros if instancia and m.cuadrilla_id == instancia.pk]
+        conservar = set(actuales)
+        disponibles = []
+        for perfil in perfiles.values():
+            cuenta = usuarios.get(perfil.usuario_id)
+            if cuenta is not None:
+                perfil.usuario = cuenta
+            if perfil.cargo not in ('Temporero/a', 'Temporero', 'TEMPORERO'):
+                continue
+            if perfil.pk in conservar or (cuenta and cuenta.is_active and perfil.pk not in ocupados):
+                disponibles.append(perfil)
+        self.fields['trabajadores'].queryset = Trabajador.objects.filter(pk__in=[p.pk for p in disponibles]).order_by('rut')
+        self.candidatos_lectura = sorted(disponibles, key=lambda p: p.pk)
         if instancia is not None and not self.is_bound:
             self.initial.update(nombre=instancia.nombre, cuartel=instancia.cuartel_id, planillera=instancia.planillera_id, modalidad_pago=instancia.modalidad_pago,
                                 trabajadores=actuales)

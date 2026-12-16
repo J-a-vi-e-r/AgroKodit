@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const resumen = document.getElementById('resumenHuerto');
         const cantidad = document.getElementById('id_cantidad');
         if (resumen) resumen.scrollIntoView({block: 'nearest'});
-        if (cantidad && !cantidad.readOnly) cantidad.focus({preventScroll: true});
+        if (cantidad && !cantidad.readOnly && !window.matchMedia('(pointer: coarse)').matches) cantidad.focus({preventScroll: true});
     });
     const entregas = document.getElementById('entregas-tab');
     if (entregas) entregas.addEventListener('hide.bs.tab', function () {

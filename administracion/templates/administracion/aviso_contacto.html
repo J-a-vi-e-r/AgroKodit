@@ -1,0 +1,14 @@
+<aside class="container aviso-uso" aria-labelledby="tituloContacto" id="avisoContacto">
+    <div class="aviso-uso-contenido">
+        <h2 id="tituloContacto"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Datos de contacto</h2>
+        <p class="aviso-uso-texto">Puedes agregar un correo o tu teléfono personal. Es opcional.</p>
+        <div class="aviso-uso-acciones">
+            <a class="btn btn-success btn-sm" href="{% url 'mi_perfil' %}#datos-contacto">Completar mi perfil</a>
+            <form method="post" action="{% url 'posponer_contacto' %}" id="formContacto">
+                {% csrf_token %}
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Más tarde</button>
+            </form>
+        </div>
+        <p class="small text-danger mb-0" role="status" id="errorContacto" hidden></p>
+    </div>
+</aside>

@@ -40,7 +40,7 @@
 #historialTemporero .leyenda-calendario { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; color: var(--hist-secundario); font-size: .76rem; }
 #historialTemporero .leyenda-calendario > span { display: inline-flex; align-items: center; gap: 5px; }
 #historialTemporero .leyenda-calendario a { color: var(--hist-acento); padding-block: 8px; }
-#historialTemporero .historial-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; color: var(--hist-secundario); }
+#historialTemporero .historial-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 1.5rem; color: var(--hist-secundario); }
 #historialTemporero .historial-estado.con-error { color: var(--bs-danger-text-emphasis, #a52d35); }
 #historialTemporero .historial-carga { color: var(--hist-acento); }
 #historialTemporero .historial-carga[hidden], #historialTemporero #reintentarHistorial[hidden] { display: none; }

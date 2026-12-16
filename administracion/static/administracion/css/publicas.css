@@ -62,3 +62,22 @@
     padding: .8rem 1rem;
 }
 .publica .registro-cerrado { max-width: 29rem; }
+/* La espera ocupa el mismo botón durante la renovación CSRF y el envío. */
+#formLogin .acceso-enviar { display: grid; place-items: center; min-height: 3.25rem; }
+#formLogin .acceso-enviar:disabled { opacity: 1; cursor: progress; background: var(--app-acento); color: var(--app-contraste); }
+.acceso-espera:not([hidden]) { display: inline-flex; align-items: center; gap: .55rem; }
+.acceso-espera svg { margin-block: -.25rem; }
+.acceso-espera .semilla, .acceso-espera .brote { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .acceso-espera svg * { transform-origin: 20px 34px; }
+    .acceso-espera .semilla { animation: semilla .65s ease-out; }
+    .acceso-espera .tronco { animation: germinar .8s ease-out both; }
+    .acceso-espera .brote { animation: semilla .85s .18s ease-out; }
+    .acceso-espera .copa path { animation: germinar .45s .65s ease-out both; }
+    .acceso-espera .copa path:nth-child(2) { animation-delay: .8s; }
+    .acceso-espera .copa path:last-child { animation-delay: .95s; }
+    .acceso-espera .copa { animation: brisa 2.6s 1.4s ease-in-out infinite; }
+    @keyframes semilla { 0% { transform: scale(.3); opacity: .75; } 45%,70% { transform: scale(1); opacity: 1; } }
+    @keyframes germinar { from { transform: scale(.4,0); opacity: 0; } }
+    @keyframes brisa { 50% { transform: rotate(3deg); opacity: .8; } }
+}

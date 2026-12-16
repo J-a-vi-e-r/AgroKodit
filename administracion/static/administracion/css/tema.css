@@ -129,3 +129,51 @@ body.con-navbar-secciones .planillera-tabs { display: none; }
 .perfil-campo p { margin-bottom:0; line-height:1.5; }
 .perfil-cuenta #uso-datos p { max-width:75ch; font-size:.9rem; line-height:1.6; }
 @media (min-width:768px) { .perfil-cuenta .perfil-campos { grid-template-columns:repeat(2,minmax(0,1fr)); } .perfil-campo-ancho { grid-column:1 / -1; } }
+/* Controles compartidos en paneles y diálogos. */
+[data-bs-theme="dark"] select { color-scheme: dark; }
+:is(main, .modal, .offcanvas) select:not([multiple]) { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+:is(main, .modal, .offcanvas) select option { color: var(--app-texto); background: var(--app-superficie); }
+.seleccion-completa { display: block; margin-top: .25rem; color: var(--app-texto); overflow-wrap: anywhere; line-height: 1.35; }
+:is(main, .modal, .offcanvas) a.btn { text-decoration: none; }
+:is(main, .modal, .offcanvas) :is(button,a,select):focus-visible { outline: 3px solid var(--app-acento); outline-offset: 2px; }
+#confirmarCierres .form-check { padding-block: .5rem; min-height: 44px; cursor: pointer; }
+#confirmarCierres .modal-body { overflow-wrap: anywhere; overscroll-behavior: contain; }
+#confirmarCierres .modal-footer .btn { flex: 1 1 8rem; min-height: 44px; }
+@media(max-width: 768px), (pointer: coarse) {
+    :is(main,.modal,.offcanvas) :is(.btn:not(.btn-sm),.form-select,.form-control) { min-height: 44px; }
+    .modal .modal-dialog-scrollable { height: calc(100dvh - 2 * var(--bs-modal-margin)); }
+}
+/* Una sola señal junto al estado de cada operación. */
+.en-proceso::before, #listaAsistencia[aria-busy=true] #estadoLista::before {
+    content: ""; display: inline-block; vertical-align: -.1em;
+    width: .95em; height: .95em; margin-inline-end: .5em;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+}
+.consulta-en-curso {
+    position: fixed; z-index: 1070; inset: max(1rem,env(safe-area-inset-top)) 0 auto;
+    margin: auto; width: fit-content; max-width: 92vw; padding: .65rem 1rem;
+    background: var(--app-superficie); color: var(--app-texto);
+    border: 1px solid var(--app-borde); border-radius: .85rem; box-shadow: 0 3px 14px #081f1926;
+    pointer-events: none;
+}
+#panelProduccionCuadrilla[inert] > .card-body > :not(form[method=get]),
+.jefe-filtros[aria-busy=true] ~ :is(section,nav) { visibility: hidden; }
+#entregasPendientes:not([aria-busy=true]) .cola-activa,
+#entregasPendientes[aria-busy=true] .cola-titulo { display: none; }
+#entregasPendientes[aria-busy=true] .contador-pendientes { background: var(--app-acento); color: var(--app-contraste); }
+@media (prefers-reduced-motion: no-preference) {
+    .en-proceso::before, #listaAsistencia[aria-busy=true] #estadoLista::before { animation: giro-estado .8s linear infinite; }
+    @keyframes giro-estado { to { transform: rotate(1turn); } }
+    .modal.fade .modal-dialog { transition: transform .18s ease-out; }
+    .modal.fade:not(.show) .modal-dialog { transform: translateY(-.5rem); }
+    .offcanvas.offcanvas-end, .offcanvas.offcanvas-start { transition-duration: .2s; }
+    .agro-identidad .agro-boton { transition: background-color .14s ease, color .14s ease, border-color .14s ease; }
+    .agro-identidad .agro-boton:active:not(:disabled) { transform: translateY(1px); }
+    .consulta-en-curso, .dropdown-menu.show, .pendientes-compactos[open] > ul,
+    .tab-pane.active.show, [data-panel]:not([hidden]) { animation: entrada-breve .15s ease-out; }
+    @keyframes entrada-breve { from { opacity: .72; } }
+    body:has(.tema-toggle) { transition: background-color .16s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [aria-busy=true] .spinner-border, .historial-carga, #cargaAsignacion { animation: none; }
+}

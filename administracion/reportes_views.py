@@ -61,11 +61,6 @@ def _comprobar():
         return JsonResponse({'error': ' '.join(error.messages)}, status=503)
 
 
-def _lector(request):
-    if not (es_administrador(request.user) or es_planillera(request.user)):
-        raise PermissionDenied
-
-
 @login_required
 @require_GET
 @never_cache
@@ -73,10 +68,7 @@ def lista(request):
     fallo = _comprobar()
     if fallo is not None:
         return fallo
-    _lector(request)
-    consulta = ReporteJornada.objects.select_related('jornada').order_by('-creada_en', 'jornada_id')
-    if not es_administrador(request.user):
-        consulta = consulta.filter(responsable_id=request.user.pk)
+    consulta = servicio.reportes_autorizados(request.user).select_related('jornada').order_by('-creada_en', 'jornada_id')
     pagina = Paginator(consulta, 25).get_page(request.GET.get('pagina'))
     from datetime import date
     filas = []
@@ -88,8 +80,10 @@ def lista(request):
             filas.append({'id': reporte.pk, 'fecha': reporte.creada_en, 'nombre': 'Reporte pendiente de revisión', 'disponible': False})
         else:
             filas.append({'id': reporte.pk, 'fecha': fecha, 'nombre': datos['cuadrilla']['nombre'],
-                          'entregas': datos['entregas_registradas'], 'bines': len(datos['bines']), 'disponible': True})
-    return render(request, 'administracion/reportes_jornada.html', {'reportes': filas, 'pagina': pagina})
+                          'entregas': datos['entregas_registradas'], 'bines': len(datos['bines']), 'disponible': True,
+                          'hora': reporte.jornada.cerrada_en, 'responsable': datos['responsable'],
+                          'rol': datos.get('rol_cierre', 'Planillera/o')})
+    return render(request, 'administracion/reportes_jornada.html', {'reportes': filas, 'pagina': pagina, 'planilla': es_planillera(request.user)})
 
 
 @login_required
@@ -99,10 +93,7 @@ def pdf(request, jornada_id):
     fallo = _comprobar()
     if fallo is not None:
         return fallo
-    _lector(request)
-    consulta = ReporteJornada.objects.all()
-    if not es_administrador(request.user):
-        consulta = consulta.filter(responsable_id=request.user.pk)
+    consulta = servicio.reportes_autorizados(request.user, jornada_id)
     reporte = get_object_or_404(consulta, pk=jornada_id)
     from . import documentos
     if documentos.activos():
@@ -110,7 +101,8 @@ def pdf(request, jornada_id):
     marcar = _solicitud(request.user, jornada_id, 'Confirmado')
     try:
         contenido = servicio.generar_pdf(servicio.datos_reporte(reporte),
-                                          planillera=None if es_administrador(request.user) else request.user)
+                                          planillera=request.user if es_planillera(request.user) else None,
+                                          jefe=not es_administrador(request.user) and not es_planillera(request.user))
     except (ValidationError, ValueError) as error:
         mensaje = ' '.join(error.messages) if isinstance(error, ValidationError) else 'El reporte requiere revisión de integridad.'
         return HttpResponse(mensaje + ' El cierre y su instantánea se conservan.', status=409, content_type='text/plain; charset=utf-8')
@@ -131,7 +123,7 @@ def revision(request, jornada_id):
     if fallo is not None:
         return fallo
     try:
-        jornada, datos, token = servicio.preparar_revision(request.user, jornada_id)
+        jornada, datos, token = servicio.preparar_revision(request.user, jornada_id, preliminar=request.GET.get('formato') == 'pdf')
     except ValidationError as error:
         return JsonResponse({'error': ' '.join(error.messages)}, status=409)
     if request.GET.get('formato') == 'pdf':
@@ -147,7 +139,7 @@ def revision(request, jornada_id):
     return JsonResponse({'token': token, 'fecha': datos['fecha'], 'cuadrilla': datos['cuadrilla']['nombre'],
         'entregas': datos['entregas_registradas'], 'trabajadores': datos['trabajadores_con_entregas'],
         'bines': len(datos['bines']), 'modalidad': datos['modalidad'],
-        'puede_cerrar': bool(datos['bines'] and (datos['entregas'] or datos['modalidad'] == 'INDIVIDUAL')),
+        'puede_cerrar': bool((datos['entregas'] and datos['bines']) if datos['modalidad'] == 'COLECTIVO_BIN' else datos['entregas'] or datos['bines']),
         'aviso': 'El sistema solo comprueba este dispositivo; confirma la revisión de los otros equipos utilizados.'})
 
 
@@ -155,20 +147,29 @@ def revision(request, jornada_id):
 @require_POST
 @never_cache
 def finalizar(request, jornada_id):
-    fallo = _comprobar()
+    fallo = _comprobar() if servicio.habilitados() else None
     if fallo is not None:
         return fallo
     try:
         pendientes = forms.IntegerField(min_value=0).clean(request.POST.get('pendientes_dispositivo'))
         reporte = servicio.finalizar_con_reporte(usuario=request.user, jornada_id=jornada_id,
             token=request.POST.get('revision', ''), confirmado=request.POST.get('confirmar') == 'on',
-            pendientes_dispositivo=pendientes, otros_dispositivos_revisados=request.POST.get('otros_dispositivos') == 'on')
+            pendientes_dispositivo=pendientes, otros_dispositivos_revisados=request.POST.get('otros_dispositivos') == 'on',
+            motivo=request.POST.get('motivo', ''))
     except ValidationError as error:
         return JsonResponse({'error': ' '.join(error.messages)}, status=409)
+    if not servicio.habilitados():
+        return JsonResponse(dict(cerrada=True, cuadrilla=str(reporte.cuadrilla_id), fecha=reporte.fecha.isoformat()))
     # La instantánea ya está guardada. Un fallo de presentación nunca repite el cierre.
     aviso = ''
     try:
-        servicio.generar_pdf(servicio.datos_reporte(reporte), planillera=request.user)
+        from . import documentos
+        if documentos.activos():
+            from .pdf_roles import componer
+            alcance = documentos.autorizar(request.user, {}, historico=reporte)
+            componer(documentos.preparar(request.user, *alcance, modalidad='detallado'))
+        else:
+            servicio.generar_pdf(servicio.datos_reporte(reporte), jefe=not es_administrador(request.user))
         actividad.registrar(request.user, 'reportes', 'validar_pdf', jornada_id, 'Comprobación interna del cierre')
     except Exception as error:
         logger.error('Cierre conservado; PDF pendiente: %s', type(error).__name__)

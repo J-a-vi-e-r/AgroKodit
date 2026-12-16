@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const formulario = document.querySelector('.formBinCuadrilla');
     if (!formulario) return;
-    // El componente envios_creacion conserva submitter y UUID y evita doble envío.
+    // El registro se confirma en bines.js. Aquí solo se refresca la producción.
     const panel = document.getElementById('panelProduccionCuadrilla');
     if (!panel || !panel.dataset.resumenUrl) return;
     let consultando = false, sucio = true, ultimosPendientes = null, versionResumen = 0;
@@ -21,6 +21,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const respuesta = await fetch(panel.dataset.resumenUrl, {signal: abortar.signal, credentials: 'same-origin', cache: 'no-store', headers: {'Accept': 'application/json'}});
             if (!respuesta.ok || respuesta.redirected) throw new Error('No se pudo actualizar');
             const datos = await respuesta.json();
+            if (versionConsultada !== versionResumen) { recibido = true; return; }
+            if (datos.cerrada) formulario.querySelector('[value="bin"]').disabled = true;
             const detalle = document.getElementById('detalleProduccionCuadrilla');
             const abiertos = Array.from(detalle.querySelectorAll('details')).map(d => d.open);
             document.getElementById('indicadoresCuadrilla').innerHTML = datos.indicadores;

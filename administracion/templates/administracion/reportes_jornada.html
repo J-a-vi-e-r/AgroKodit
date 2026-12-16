@@ -5,7 +5,7 @@
 {% block titulo %}Reportes de jornada - AgroKODIT{% endblock %}
 {% block contenido %}
 <div class="container planillera-page py-4">
-    <a class="btn btn-outline-secondary mb-3" href="{% if administrador_agrokodit %}{% url 'inicio' %}{% else %}{% url 'planillera' %}?pestana=cuadrillas{% endif %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver</a>
+    <a class="btn btn-outline-secondary mb-3" href="{% if administrador_agrokodit %}{% url 'inicio' %}{% elif planilla %}{% url 'planillera' %}?pestana=registros{% else %}{% url 'jefe_cuadrilla' %}?seccion=registros{% endif %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver</a>
     <h2 class="h4">Reportes de jornada</h2>
     {% if request.GET.pdf == 'pendiente' %}<p class="alert alert-warning" role="status">Jornada finalizada. Se conservaron los datos del cierre y el PDF requiere revisión. Reintentarlo no vuelve a cerrar la jornada.</p>{% elif request.GET.cierre == 'confirmado' %}<p class="alert alert-success" role="status">Jornada finalizada. El reporte está disponible.</p>{% endif %}
     <p class="text-muted small">Producción registrada al cierre de cada jornada. Descargar un PDF no modifica la producción ni los pagos.</p>
@@ -14,7 +14,8 @@
     <div class="col-12 col-md-6 col-lg-4"><article class="card agro-superficie h-100 rounded-4"><div class="card-body">
         <h3 class="h6">{{ reporte.nombre }}</h3><p class="small mb-2">{{ reporte.fecha|date:'d/m/Y' }}</p>
         {% if reporte.disponible %}
-        <p class="small">{{ reporte.entregas }} entrega{{ reporte.entregas|pluralize }} · {{ reporte.bines }} bin{{ reporte.bines|pluralize:"es" }}</p>
+        <p class="small">Cerró {{ reporte.responsable }} · {{ reporte.rol }} · {{ reporte.hora|date:"H:i:s" }}</p>
+        <p class="small">Total de jornada · {{ reporte.entregas }} entrega{{ reporte.entregas|pluralize }} · {{ reporte.bines }} bin{{ reporte.bines|pluralize:"es" }}</p>
         <a class="btn btn-outline-success w-100" href="{% url 'reporte_jornada_pdf' reporte.id %}"><i class="bi bi-file-earmark-pdf me-2" aria-hidden="true"></i>Descargar PDF</a>
         {% else %}<p class="small text-warning mb-0">No se publicará hasta verificar su integridad.</p>{% endif %}
     </div></article></div>

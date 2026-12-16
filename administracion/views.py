@@ -2,6 +2,7 @@ from bson import ObjectId
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from .models import Predio, Huerto, Trabajador, Cuartel, Cuadrilla, AsignacionJefeCuadrilla
+from django.db.models import Prefetch
 from django.http import Http404, JsonResponse
 from django.contrib.auth.models import User
 from django.contrib import messages
@@ -9,11 +10,11 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.http import require_http_methods
 from django.core.exceptions import PermissionDenied, ValidationError
 from .forms import RegistroCosechaForm, BinCuadrillaForm, CuadrillaForm
-from .servicios_cuadrillas import cuadrillas_asignadas, obtener_jornada, resumen_jornada, registrar_bin, cerrar_jornada, datos_modalidad_lote
+from .servicios_cuadrillas import cuadrillas_asignadas, obtener_jornada, resumen_jornada, registrar_bin, datos_modalidad_lote
 from django.urls import reverse
 from .permisos import (es_planillera, es_jefe_cuadrilla, es_recursos_humanos, exigir_administrador, exigir_administrador_lectura,
                        ids_administradores, es_administrador_lectura as es_administrador)
-from .personal import (AltaPersonalForm, CARGOS_ADMIN, CARGOS_OPERATIVOS, cargo_canonico,
+from .personal import (AltaInvalida, AltaPersonalForm, CARGOS_ADMIN, CARGOS_OPERATIVOS, cargo_canonico,
                        exigir_gestor, exigir_gestor_lectura, personal_visible, registrar_personal, editar_personal, establecer_estado,
                        pendiente_de_asignacion)
 from django.shortcuts import get_object_or_404
@@ -87,9 +88,15 @@ def inicio(request):
                 unidad = huerto_actual.get_tipo_unidad_display()
             
             from .resumen_temporero import resumen_trabajador
+            from .models import MiembroCuadrilla
+            miembro = MiembroCuadrilla.objects.filter(trabajador_id=trabajador_actual.pk).select_related(
+                'cuadrilla').first() if trabajador_actual.cuartel_asignado_id else None
+            grupo = miembro.cuadrilla if miembro and miembro.cuadrilla.cuartel_id == trabajador_actual.cuartel_asignado_id else None
             contexto = {
                 'trabajador': trabajador_actual,
                 'tarifa_kilo': tarifa,
+                'grupo_actual': grupo,
+                'jornada_actual': obtener_jornada(grupo) if grupo else None,
                 'unidad': unidad.lower(),
                 **resumen_trabajador(trabajador_actual),
             }
@@ -109,7 +116,8 @@ def historial_temporero(request):
     from django import forms
     from django.utils import timezone
     from .qr_views import temporero
-    from .resumen_temporero import historial_periodo, calendario_trabajador, grafico_historial
+    from calendar import monthrange
+    from .resumen_temporero import entregas_periodo, historial_periodo, calendario_trabajador, grafico_historial
     if not temporero(request.user):
         raise PermissionDenied('Este historial corresponde únicamente al Temporero/a.')
     # La identidad procede siempre de la sesión, nunca de parámetros de la URL.
@@ -138,18 +146,37 @@ def historial_temporero(request):
         except ValueError:
             mes, fecha = hoy.replace(day=1), hoy
             error = 'Selecciona un mes válido, hasta el mes actual. Se muestra el mes actual.'
-    periodo = historial_periodo(trabajador, max(date(2, 1, 1), fecha - timedelta(days=6)), fecha)
-    contexto = {
-        'historial': periodo[fecha], 'grafico': grafico_historial(periodo, fecha), 'fecha_historial': fecha,
-        'hoy_historial': hoy, 'error_fecha': error,
-    }
     parte = request.headers.get('X-Historial-Parte')
     # El mes visible solo evita reconstruir sus indicadores; el importe diario
     # se consulta de nuevo y la identidad sigue procediendo de la sesión.
     solo_detalle = (parte == 'dia' and request.headers.get('X-Historial-Mes') == mes.strftime('%Y-%m')
                     and request.headers.get('X-Historial-Hoy', hoy.isoformat()) == hoy.isoformat())
+    desde = max(date(2, 1, 1), fecha - timedelta(days=6))
+    # El gráfico puede empezar en el mes anterior. Cada consumidor filtra
+    # su propio intervalo por la fecha histórica de jornada.
+    inicio = desde if solo_detalle else min(mes, desde)
+    fin = fecha if solo_detalle else mes.replace(day=monthrange(mes.year, mes.month)[1])
+    entregas = entregas_periodo(trabajador, inicio, fin)
+    periodo = historial_periodo(trabajador, desde, fecha, entregas=entregas)
+    # Orden solo de pantalla. La ubicación procede de la captura, nunca del cuartel actual.
+    from . import trazabilidad
+    from .models import TrazabilidadCosecha
+    from .presentacion_jornada import ubicacion
+    filas = periodo[fecha]['entregas']
+    filas.sort(key=lambda f: (f['hora'] is not None, f['hora']), reverse=True)
+    if filas and trazabilidad.habilitada():
+        lugares = TrazabilidadCosecha.objects.filter(
+            entrega_uuid__in=[f['referencia'] for f in filas if f['referencia']], estado='CONFIRMADO'
+        ).values_list('entrega_uuid', 'ubicacion_historica')
+        nombres = {clave: ' / '.join(filter(None, ubicacion(lugar))) for clave, lugar in lugares}
+        for fila in filas:
+            fila['lugar'] = nombres.get(fila['referencia'])
+    contexto = {
+        'historial': periodo[fecha], 'grafico': grafico_historial(periodo, fecha), 'fecha_historial': fecha,
+        'hoy_historial': hoy, 'error_fecha': error,
+    }
     if not solo_detalle:
-        contexto['calendario'] = calendario_trabajador(trabajador, mes, fecha, hoy)
+        contexto['calendario'] = calendario_trabajador(trabajador, mes, fecha, hoy, entregas=entregas)
     if parte in ('dia', 'mes'):
         from django.template.loader import render_to_string
         from django.utils.cache import patch_vary_headers
@@ -177,29 +204,30 @@ def planillera(request):
     accion = request.POST.get('accion', '')
     from django.utils import timezone
     fecha_formulario = request.POST.get('fecha_operativa')
-    es_cuadrilla = accion in ('bin', 'cerrar')
+    if accion == 'cerrar':
+        raise PermissionDenied
+    es_cuadrilla = accion == 'bin'
     respuesta_json = request.headers.get('X-Requested-With') == 'XMLHttpRequest' and not es_cuadrilla
     error_registro = None
     formulario_bin = BinCuadrillaForm(request.POST if request.method == 'POST' and es_cuadrilla else None,
                                     usuario=request.user, initial={'entrega_uuid': uuid.uuid4()})
+    if es_cuadrilla and request.POST.get('confirmar_bin') != 'si':
+        return JsonResponse({'error': 'Confirma el registro del bin.'}, status=400)
     if request.method == 'POST' and es_cuadrilla and formulario_bin.is_valid():
         cuadrilla = formulario_bin.cleaned_data['cuadrilla']
         try:
-            if accion == 'bin':
-                _, creado = registrar_bin(usuario=request.user, cuadrilla_id=cuadrilla.pk, entrega_uuid=formulario_bin.cleaned_data['entrega_uuid'],
-                                         fecha_operativa=fecha_formulario)
-                mensaje = 'Bin registrado.' if creado else 'El bin ya estaba registrado; no se duplicó.'
-            else:
-                if reportes_habilitados():
-                    raise ValidationError('Utiliza Finalizar jornada para revisar y conservar el reporte del cierre.')
-                jornada = cerrar_jornada(usuario=request.user, cuadrilla_id=cuadrilla.pk, confirmado=formulario_bin.cleaned_data['confirmar'],
-                                           fecha_operativa=fecha_formulario)
-                mensaje = 'Jornada cerrada. No se admitirán nuevas entregas ni bines.'
+            bin_, creado = registrar_bin(usuario=request.user, cuadrilla_id=cuadrilla.pk, entrega_uuid=formulario_bin.cleaned_data['entrega_uuid'],
+                                     fecha_operativa=fecha_formulario)
+            mensaje = 'Bin registrado.' if creado else 'El bin ya estaba registrado; no se duplicó.'
         except ValidationError as error:
             formulario_bin.add_error(None, error)
         else:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'confirmado': str(bin_.pk), 'creado': creado})
             messages.success(request, mensaje)
             return redirect(reverse('planillera') + '?pestana=cuadrillas&cuadrilla=' + str(cuadrilla.pk))
+    if es_cuadrilla and request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'error': ' '.join(str(e) for errores in formulario_bin.errors.values() for e in errores)}, status=409)
     datos_entrega = request.POST.copy() if request.method == 'POST' and not es_cuadrilla else None
     if respuesta_json and datos_entrega is not None:
         qr = datos_entrega.get('trabajador_qr')
@@ -262,8 +290,8 @@ def planillera(request):
                              'campos': [campo for campo in errores if campo != '__all__'],
                              'guardado': False, 'espera_segundos': espera}, status=409 if codigo == 'cooldown' else 400)
     # Reutilizar relaciones durante esta petición, sin cachear autorizaciones entre sesiones.
-    formulario.fields['trabajador'].queryset = formulario.fields['trabajador'].queryset.prefetch_related(
-        'usuario', 'cuartel_asignado__huerto__predio')
+    formulario.fields['trabajador'].queryset = formulario.fields['trabajador'].queryset.select_related(
+        'cuartel_asignado__huerto__predio').prefetch_related('usuario')
     modalidades = datos_modalidad_lote(formulario.fields['trabajador'].queryset, request.user)
     excluidos = [pk for pk, datos in modalidades.items() if datos is None]
     if excluidos:
@@ -283,10 +311,14 @@ def planillera(request):
         }
         datos_trabajadores[trabajador.pk].update(modalidades.get(trabajador.pk, {}))
     formulario_bin.fields['cuadrilla'].queryset = formulario_bin.fields['cuadrilla'].queryset.prefetch_related(
-        'cuartel__huerto__predio')
+        Prefetch('cuartel', queryset=Cuartel.objects.select_related('huerto__predio')))
     asignadas = list(formulario_bin.fields['cuadrilla'].queryset)
     seleccion = request.POST.get('cuadrilla') if es_cuadrilla else request.GET.get('cuadrilla')
-    seleccionada = next((cuadrilla for cuadrilla in asignadas if str(cuadrilla.pk) == seleccion), asignadas[0] if asignadas else None)
+    if request.method == 'GET' and request.GET.get('pestana') == 'registros':
+        seleccion = request.GET.get('grupo') or seleccion
+    seleccionada = next((cuadrilla for cuadrilla in asignadas if str(cuadrilla.pk) == seleccion), None)
+    if not seleccion and asignadas:
+        seleccionada = asignadas[0]
     if not formulario_bin.is_bound and seleccionada:
         formulario_bin.initial['cuadrilla'] = seleccionada.pk
     resumen = _resumen_operativo(seleccionada)
@@ -310,7 +342,8 @@ def resumen_cuadrilla_planillera(request, cuadrilla_id):
     if cuadrilla is None:
         raise PermissionDenied
     contexto = {'resumen_cuadrilla': _resumen_operativo(cuadrilla)}
-    return JsonResponse({'indicadores': render_to_string('administracion/indicadores_cuadrilla.html', contexto),
+    return JsonResponse({'cerrada': contexto['resumen_cuadrilla']['cerrada'],
+                         'indicadores': render_to_string('administracion/indicadores_cuadrilla.html', contexto),
                          'detalle': render_to_string('administracion/detalle_cuadrilla.html', contexto)})
 
 
@@ -383,8 +416,6 @@ def _resumen_operativo(cuadrilla):
 
 def _contexto_formulario_cuadrilla(formulario, instancia=None):
     candidatos = formulario.candidatos_lectura
-    if candidatos is None:
-        candidatos = formulario.fields['trabajadores'].queryset
     return {
         'formulario': formulario, 'cuadrilla_editada': instancia,
         'candidatos': [{'trabajador': trabajador, 'valor': str(trabajador.pk),
@@ -410,7 +441,7 @@ def _fila_cuadrilla(cuadrilla, jefe=None):
 def gestion_cuadrillas(request, cuadrilla_id=None):
     from django.shortcuts import get_object_or_404
     from django.db import IntegrityError
-    from .models import Cuadrilla, MiembroCuadrilla
+    from .models import Cuadrilla
     from .servicios_cuadrillas import guardar_cuadrilla
     from .models import AsignacionJefeCuadrilla
     if request.method == 'GET':
@@ -419,44 +450,58 @@ def gestion_cuadrillas(request, cuadrilla_id=None):
         exigir_administrador(request.user)
     instancia = get_object_or_404(Cuadrilla, pk=cuadrilla_id) if cuadrilla_id else None
     ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' and instancia is not None
-    formulario = CuadrillaForm(request.POST if request.method == 'POST' else None, instancia=instancia,
-                              auto_id='editar_%s' if instancia else 'id_%s')
-    if request.method == 'POST' and formulario.is_valid():
+    error_guardado = None
+    if request.method == 'POST':
         try:
             guardada = guardar_cuadrilla(usuario=request.user, datos=request.POST, instancia=instancia)
         except ValidationError as error:
-            formulario.add_error(None, error)
+            # El modelo puede rechazar campos internos como el UUID de un reenvío.
+            error_guardado = ValidationError(error.messages)
         except IntegrityError:
-            formulario.add_error(None, 'Una asignación cambió mientras guardabas. Recarga y revisa los integrantes antes de reintentar.')
+            error_guardado = 'Una asignación cambió mientras guardabas. Recarga y revisa los integrantes antes de reintentar.'
         except (DatabaseError, RuntimeError, PyMongoError):
-            formulario.add_error(None, 'No se pudo confirmar el guardado. Revisa el listado antes de reintentar; podría haberse guardado.')
+            error_guardado = 'No se pudo confirmar el guardado. Revisa el listado antes de reintentar; podría haberse guardado.'
         else:
             if ajax:
                 from django.template.loader import render_to_string
-                asignacion = AsignacionJefeCuadrilla.objects.filter(cuadrilla_id=guardada.pk).first() if formulario.asignaciones_habilitadas else None
+                from .panel_jefe import asignaciones_disponibles
+                asignacion = AsignacionJefeCuadrilla.objects.filter(cuadrilla_id=guardada.pk).first() if asignaciones_disponibles() else None
                 fila = _fila_cuadrilla(guardada, asignacion.jefe if asignacion else None)
                 return JsonResponse({'ok': True, 'mensaje': 'Cuadrilla actualizada.', 'id': str(guardada.pk),
                                      'tarjeta': render_to_string('administracion/tarjeta_cuadrilla.html', {'fila': fila}, request=request)})
-            messages.success(request, 'Cuadrilla actualizada.' if instancia else '✓ Creado: Cuadrilla creada.')
+            messages.success(request, 'Cuadrilla actualizada.' if instancia else 'Cuadrilla creada.')
             return redirect('cuadrillas')
+    # El servicio valida el POST. Solo reconstruir para presentar errores por campo.
+    formulario = CuadrillaForm(request.POST if request.method == 'POST' else None, instancia=instancia,
+                              auto_id='editar_%s' if instancia else 'id_%s')
+    if error_guardado is not None and formulario.is_valid():
+        formulario.add_error(None, error_guardado)
     if ajax:
         return render(request, 'administracion/formulario_cuadrilla.html',
                       _contexto_formulario_cuadrilla(formulario, instancia),
                       status=400 if request.method == 'POST' else 200)
     filas = []
-    jefes = {a.cuadrilla_id: a.jefe for a in AsignacionJefeCuadrilla.objects.prefetch_related('jefe')} if formulario.asignaciones_habilitadas else {}
-    # El formulario ya carga todos los cuarteles y su ubicación por lotes.
-    # Reutilizarlos solo en este GET evita volver a consultar la misma geografía.
-    cuarteles_formulario = {c.pk: c for c in formulario.fields['cuartel'].queryset}
-    cuadrillas = list(Cuadrilla.objects.order_by('nombre').prefetch_related('planillera'))
-    for cuadrilla in cuadrillas:
-        if cuadrilla.cuartel_id in cuarteles_formulario:
-            cuadrilla.cuartel = cuarteles_formulario[cuadrilla.cuartel_id]
-    # Un solo lote de integrantes para las tarjetas, manteniendo sus relaciones originales.
+    catalogo = formulario.datos_lectura
+    usuarios = catalogo['usuarios']
+    cuadrillas = list(Cuadrilla.objects.order_by('nombre'))
+    jefes = {}
+    if cuadrillas and formulario.asignaciones_habilitadas:
+        jefes = {a.cuadrilla_id: usuarios.get(a.jefe_id) for a in AsignacionJefeCuadrilla.objects.all()}
+    cuarteles = {c.pk: c for c in formulario.fields['cuartel'].queryset}
+    # El predio solo aparece en los detalles de las tarjetas.
+    from django.db.models import prefetch_related_objects
+    usados = {c.cuartel_id for c in cuadrillas}
+    prefetch_related_objects([c for pk, c in cuarteles.items() if pk in usados], 'huerto__predio')
     miembros = {}
-    for miembro in MiembroCuadrilla.objects.filter(cuadrilla_id__in=[c.pk for c in cuadrillas]).prefetch_related('trabajador__usuario'):
+    for miembro in catalogo['miembros']:
+        if miembro.trabajador_id in catalogo['perfiles']:
+            miembro.trabajador = catalogo['perfiles'][miembro.trabajador_id]
         miembros.setdefault(miembro.cuadrilla_id, []).append(miembro)
     for cuadrilla in cuadrillas:
+        if cuadrilla.cuartel_id in cuarteles:
+            cuadrilla.cuartel = cuarteles[cuadrilla.cuartel_id]
+        if cuadrilla.planillera_id in usuarios:
+            cuadrilla.planillera = usuarios[cuadrilla.planillera_id]
         filas.append({'cuadrilla': cuadrilla, 'jefe': jefes.get(cuadrilla.pk),
                       'miembros': miembros.get(cuadrilla.pk, [])})
     # La creación siempre tiene su propio formulario; editar nunca sustituye su contenido.
@@ -552,7 +597,6 @@ def _render_personal(request, formulario=None, status=200):
     pagina = Paginator(filtrados, 25).get_page(request.GET.get('pagina'))
     visibles = pagina.object_list
     marcar_fase('relaciones')
-    from django.db.models import prefetch_related_objects
     asignaciones_resumen = {p.usuario_id: {'cuadrillas': set(), 'cuarteles': set()} for p in visibles}
     for perfil in visibles:
         perfil.cargo_formulario = cargo_canonico(perfil.cargo)
@@ -572,13 +616,13 @@ def _render_personal(request, formulario=None, status=200):
     planilleras = {p.usuario_id: p for p in visibles if p.es_planillera_personal}
     grupos_planilleras = list(Cuadrilla.objects.filter(
         planillera_id__in=list(planilleras)).order_by('nombre')) if planilleras else []
-    # Solo las ubicaciones/asignaciones de los perfiles visibles. Los criterios
-    # de supervision y planillera siguen separados; se comparte la geografia.
-    ubicaciones = {p.cuartel_asignado_id for p in visibles if p.cuartel_asignado_id is not None}
-    ids_cuarteles = ubicaciones | {g.cuartel_id for g in grupos_jefes.values()} | {
-        g.cuartel_id for g in grupos_planilleras}
-    cuarteles = {c.pk: c for c in Cuartel.objects.filter(pk__in=list(ids_cuarteles))}
-    prefetch_related_objects([cuarteles[pk] for pk in ubicaciones if pk in cuarteles], 'huerto__predio')
+    # El selector de alta necesita todos los cuarteles. Reutilizar su geografía
+    # para los perfiles de la página y sus cuadrillas en esta misma respuesta.
+    alta = formulario if formulario is not None else AltaPersonalForm(usuario=request.user)
+    # El selector de predios es independiente e incluye predios sin cuarteles.
+    alta.fields['cuartel_id'].queryset = Cuartel.objects.order_by('nombre').prefetch_related('huerto')
+    cuarteles_personal = list(alta.fields['cuartel_id'].queryset)
+    cuarteles = {c.pk: c for c in cuarteles_personal}
     campo_cuartel = Trabajador._meta.get_field('cuartel_asignado')
     for perfil in visibles:
         # La API de cache no cambia el FK, incluso si falta un documento antiguo.
@@ -618,10 +662,6 @@ def _render_personal(request, formulario=None, status=200):
         perfil.asignable_rrhh = (es_recursos_humanos(request.user) and perfil.pendiente_asignacion
                                 and perfil.usuario.is_active and perfil.pk not in ocupados)
     marcar_fase('formularios')
-    alta = formulario if formulario is not None else AltaPersonalForm(usuario=request.user)
-    # ModelChoiceIterator respeta la precarga de este queryset. Materializarlo una
-    # vez sirve tanto al alta como a las opciones, sin cambiar la validación POST.
-    cuarteles_personal = list(alta.fields['cuartel_id'].queryset)
     consulta = _consulta_personal(request, pagina.number)
     filtros = consulta.copy()
     filtros.pop('pagina', None)
@@ -698,22 +738,24 @@ def detalle_personal(request, rut):
 @never_cache
 @sensitive_post_parameters('password')
 def registrar_trabajador(request):
-    exigir_gestor(request.user)
     if request.method == 'GET':
+        exigir_gestor(request.user)
         return _render_personal(request)
-    formulario = AltaPersonalForm(request.POST, usuario=request.user)
-    if formulario.is_valid():
-        try:
-            registrar_personal(usuario=request.user, datos=request.POST)
-        except ValidationError as error:
+    try:
+        registrar_personal(usuario=request.user, datos=request.POST)
+    except AltaInvalida as error:
+        formulario = error.formulario
+    except (ValidationError, DatabaseError, RuntimeError, PyMongoError) as error:
+        formulario = AltaPersonalForm(request.POST, usuario=request.user)
+        if isinstance(error, ValidationError):
             formulario.add_error(None, error)
-        except IntegrityError:
+        elif isinstance(error, IntegrityError):
             formulario.add_error(None, 'La cuenta ya fue registrada o cambió durante el alta. Revisa la lista antes de reintentar.')
-        except (DatabaseError, RuntimeError, PyMongoError):
-            formulario.add_error(None, 'No se pudo confirmar el alta. Revisa la lista antes de volver a registrarla; podría haberse guardado.')
         else:
-            messages.success(request, '✓ Creado: Trabajador y cuenta registrados correctamente.')
-            return redirect(_destino_personal(request.user, request))
+            formulario.add_error(None, 'No se pudo confirmar el alta. Revisa la lista antes de volver a registrarla; podría haberse guardado.')
+    else:
+        messages.success(request, 'Trabajador y cuenta registrados correctamente.')
+        return redirect(_destino_personal(request.user, request))
     return _render_personal(request, formulario, status=400)
 
 @login_required
@@ -824,7 +866,7 @@ def crear_predio(request):
     if formulario.is_valid():
         formulario.save()
         actividad.registrar(request.user, 'predios', 'crear', formulario.instance.pk)
-        messages.success(request, '✓ Creado: Predio registrado.')
+        messages.success(request, 'Predio registrado.')
     else:
         return lista_predios(request, formulario, status=400)
     return redirect('predios')
@@ -882,7 +924,7 @@ def crear_huerto(request):
     if formulario.is_valid():
         formulario.save()
         actividad.registrar(request.user, 'huertos', 'crear', formulario.instance.pk)
-        messages.success(request, '✓ Creado: Huerto registrado.')
+        messages.success(request, 'Huerto registrado.')
     else:
         return lista_huertos(request, formulario, status=400)
     return redirect('huertos')
@@ -932,7 +974,7 @@ def cuarteles(request):
         if formulario.is_valid():
             formulario.save()
             actividad.registrar(request.user, 'cuarteles', 'crear', formulario.instance.pk)
-            messages.success(request, '✓ Creado: Cuartel registrado.')
+            messages.success(request, 'Cuartel registrado.')
             return redirect('cuarteles')
     
     lista_huertos = list(Huerto.objects.prefetch_related('predio'))

@@ -22,7 +22,7 @@ MODULOS = {
     'reportes': 'Reportes', 'sesiones': 'Sesiones',
 }
 ACCIONES = {
-    'retirar': 'Observación retirada',
+    'bin': 'Bin registrado', 'retirar': 'Observación retirada',
     'crear': 'Creación', 'editar': 'Modificación', 'eliminar': 'Eliminación',
     'activar': 'Cuenta activada', 'desactivar': 'Cuenta desactivada',
     'cargo': 'Cambio de cargo', 'asignar': 'Cambio de asignación',
@@ -73,7 +73,7 @@ def registrar(usuario, modulo, accion, entidad, detalle='', *, operacion=None):
         return
     try:
         # Solo hechos irrepetibles o pasos de una misma respuesta comparten clave.
-        if accion in ('crear', 'emitir', 'consumir', 'cierre', 'validar_pdf'):
+        if accion in ('crear', 'emitir', 'consumir', 'cierre', 'bin', 'validar_pdf'):
             operacion = entidad
         clave = (uuid.uuid5(uuid.NAMESPACE_URL, f'agrokodit/{modulo}/{accion}/{operacion}')
                  if operacion is not None else uuid.uuid4())

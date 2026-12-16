@@ -77,7 +77,7 @@ class ModalidadesPagoTests(TestCase):
         repetido, creado = self.entrega(entrega_uuid=entrega.entrega_uuid)
         self.assertFalse(creado)
         self.assertEqual(repetido.tarifa_aplicada, 500)
-        cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        cerrar_jornada(usuario=self.admin, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertEqual(self.resumen()["total_individual"], 500)
 
     def test_capacho_individual_sigue_siendo_uno_y_cajas_admiten_cantidad(self):
@@ -93,7 +93,7 @@ class ModalidadesPagoTests(TestCase):
 
     def test_bin_produccion_sin_entregas_puede_cerrar_sin_generar_pago(self):
         bin, _ = self.bin()
-        cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        cerrar_jornada(usuario=self.admin, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertEqual(self.resumen()["total_individual"], 0)
         self.assertEqual(self.resumen()["total"], 0)
         self.assertFalse(self.bin(entrega_uuid=bin.pk)[1])
@@ -105,7 +105,7 @@ class ModalidadesPagoTests(TestCase):
         self.cuadrilla.save()
         anterior, _ = self.entrega()
         self.bin()
-        cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        cerrar_jornada(usuario=self.admin, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         hoy = timezone.localdate()
         with patch(
             "administracion.servicios_cuadrillas.timezone.localdate",

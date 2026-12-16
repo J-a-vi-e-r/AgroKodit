@@ -81,16 +81,21 @@ def _guardar(datos, contexto, usuario, cuadrilla, fecha, jornada):
     # Reservar solo después de validar el formulario completo y solo si hay cambios.
     with reservar_jornada(jornada) if jornada else nullcontext():
         nuevas = []
+        correcciones = {}
         for fila in cambios:
             marca = fila['marca']
             estado = datos[fila['campo']]
             if marca:
-                marca.estado = estado
-                marca.responsable = usuario
-                marca.save(update_fields=['estado', 'responsable', 'actualizada_en'])
+                correcciones.setdefault(estado, []).append(marca.pk)
             else:
                 nuevas.append(Asistencia(cuadrilla=cuadrilla, trabajador_id=fila['trabajador'],
                                          fecha=fecha, estado=estado, responsable=usuario))
+        # La lista se validó dentro de la transacción. update no aplica auto_now.
+        for estado, claves in correcciones.items():
+            total = Asistencia.objects.filter(pk__in=claves, cuadrilla=cuadrilla, fecha=fecha).update(
+                estado=estado, responsable=usuario, actualizada_en=timezone.now())
+            if total != len(claves):
+                raise ValidationError('La lista cambió.')
         if nuevas:
             Asistencia.objects.bulk_create(nuevas)
     return None
@@ -145,7 +150,7 @@ def asistencia(request, cuadrilla_id):
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'guardada': True})
         return redirect('asistencia_jefe', cuadrilla_id=cuadrilla_id)
-    grupo = get_object_or_404(cuadrillas_del_jefe(request.user), pk=cuadrilla_id)
+    grupo = get_object_or_404(cuadrillas_del_jefe(request.user).select_related('cuartel__huerto'), pk=cuadrilla_id)
     return render(request, 'administracion/asistencia.html', {
         'grupo': grupo, 'estados': Asistencia.ESTADOS, 'fecha': fecha, 'hoy': hoy,
         **lista(grupo, fecha, hoy, obtener_jornada(grupo, fecha)),

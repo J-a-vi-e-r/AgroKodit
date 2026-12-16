@@ -12,7 +12,7 @@
 {% endblock %}
 {% block antes_recursos %}
 <!-- Retirar el secreto del historial antes de cargar recursos externos. -->
-<script src="{% static 'administracion/js/registro_invitacion.js' %}?v=pasos-2"></script>
+<script src="{% static 'administracion/js/registro_invitacion.js' %}?v=pasos-3"></script>
 {% endblock %}
 {% block ancho %}{% if not disponible %}registro-cerrado{% endif %}{% endblock %}
 {% block contenido %}
@@ -32,8 +32,8 @@
         {% else %}
         <div class="mb-3" data-campo-registro="{{ campo.name }}">
             <label for="{{ campo.id_for_label }}" class="form-label fw-semibold">{% if campo.name == 'rut' %}Tu RUT{% else %}{{ campo.label }}{% endif %}</label>
-            {% if campo.name == 'password1' %}
-            <div class="input-group">{{ campo }}<button type="button" class="btn btn-outline-secondary" id="mostrarPassword" aria-controls="id_password" aria-pressed="false" aria-label="Mostrar contraseña"><i class="bi bi-eye" aria-hidden="true"></i></button></div>
+            {% if campo.name == 'password1' or campo.name == 'password2' %}
+            <div class="input-group">{{ campo }}<button type="button" class="btn btn-outline-secondary" {% if campo.name == 'password1' %}id="mostrarPassword"{% else %}data-mostrar-clave{% endif %} aria-controls="{{ campo.id_for_label }}" aria-pressed="false" aria-label="Mostrar contraseña"><i class="bi bi-eye" aria-hidden="true"></i></button></div>
             <p class="small text-muted mt-1 mb-0">Al menos 10 caracteres; evita claves comunes y tus datos personales.</p>
             {% else %}{{ campo }}{% endif %}
             {% for error in campo.errors %}<p class="text-danger small mt-1" role="alert">{{ error }}</p>{% endfor %}

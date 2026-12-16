@@ -9,6 +9,7 @@
     {# 1. MODO ADMINISTRADOR / DUEÑO #}
     {% if administrador_agrokodit %}
         {% include 'administracion/avisos_integridad.html' %}
+        <a class="btn btn-outline-success mb-3" href="{% url 'cierres' %}">Cierre excepcional</a>
         {% if reportes_preparados %}<a class="btn btn-outline-success mb-3" href="{% url 'reportes_jornada' %}">Reportes de jornada</a>{% endif %}
         <header class="agro-cabecera">
             <h1>Panel principal</h1>
@@ -27,7 +28,7 @@
                             <span class="tarifa-etiqueta">Tarifa actual</span>
                             <span class="fs-5 fw-bold">
                                 {{ huerto.tarifa_pago|moneda_cl }}
-                                <small class="fs-6 fw-normal text-muted">/ {{ huerto.get_tipo_unidad_display }}</small>
+                                <small class="fs-6 fw-normal text-muted">/ {{ huerto.tipo_unidad|unidad_cosecha:1 }}</small>
                             </span>
                         </div>
 
@@ -51,7 +52,10 @@
     {% elif trabajador and trabajador.cargo == 'Temporero/a' or trabajador.cargo == 'TEMPORERO' or trabajador.cargo == 'Temporero' %}
         <section data-panel-grupo="temporero" data-panel="qr" hidden>{% include 'administracion/mi_qr_tarjeta.html' %}</section>
         <section class="temporero-resumen" data-panel-grupo="temporero" data-panel="resumen">
-            <header class="mb-3"><h1 class="h4 text-success fw-bold mb-1">Mi jornada</h1><p class="small text-muted mb-0">{{ request.user.get_full_name }}</p></header>
+            <header class="mb-3"><h1 class="h4 text-success fw-bold mb-1">Mi jornada</h1><p class="small text-muted mb-0">{{ request.user.get_full_name }}</p>
+                {% if grupo_actual %}<p class="mt-2 mb-0"><strong>{{ grupo_actual.nombre }}</strong> · {{ trabajador.cuartel_asignado.nombre }}
+                    <span class="badge text-bg-success">{% if jornada_actual.cerrada_en %}Jornada cerrada{% elif jornada_actual %}Jornada abierta{% else %}Sin jornada registrada{% endif %}</span></p>{% endif %}
+            </header>
             <div class="row g-3 temporero-indicadores">
                 <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="produccionHoy"><div class="card-body">
                     <h2 class="titulo-indicador">Producción de hoy</h2>
@@ -60,7 +64,8 @@
                 <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="gananciaHoy"><div class="card-body">
                     <h2 class="titulo-indicador">Ganancia confirmada hoy</h2>
                     <p class="valor-ingreso mb-1">{{ ganancia_hoy|moneda_cl }}</p>
-                    {% if colectiva_pendiente_hoy %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_hoy|moneda_cl }}</p>{% endif %}
+                    {% if sin_bines_hoy %}<p class="small mb-0">Aporte registrado. Aún no hay bines completados.</p>{% endif %}
+                    {% if con_bines_hoy %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_hoy|moneda_cl }}</p>{% endif %}
                 </div></article></div>
                 <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="produccionSemana"><div class="card-body">
                     <h2 class="titulo-indicador">Producción semanal</h2>
@@ -69,7 +74,8 @@
                 <div class="col-6 col-xl-3"><article class="card h-100 border-0 shadow-sm rounded-4" id="gananciaSemana"><div class="card-body">
                     <h2 class="titulo-indicador">Ganancia confirmada semanal</h2>
                     <p class="valor-ingreso mb-1">{{ ganancia_semana|moneda_cl }}</p>
-                    {% if colectiva_pendiente_semana %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_semana|moneda_cl }}</p>{% endif %}
+                    {% if sin_bines_semana and not sin_bines_hoy %}<p class="small mb-0">Hay aportes a la espera de bin.</p>{% endif %}
+                    {% if con_bines_semana %}<p class="aviso-pago-pendiente small mb-0">Pendiente de cierre: {{ provisional_semana|moneda_cl }}</p>{% endif %}
                 </div></article></div>
             </div>
             <p class="small text-muted mt-3 mb-1">Semana: {{ inicio_semana|date:'d/m' }}–{{ fecha_resumen|date:'d/m' }}. Montos confirmados con la tarifa histórica de cada entrega.</p>
@@ -143,7 +149,7 @@
                         <h5 class="modal-title fw-bold">Tarifa: {{ huerto.nombre }}</h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
-                    <form action="{% url 'inicio' %}" method="POST">
+                    <form id="tarifa-{{ huerto.pk }}" action="{% url 'inicio' %}" method="POST" data-envio-creacion="tradicional" data-texto-envio="Guardando…">
                         {% csrf_token %}
                         <input type="hidden" name="actualizar_tarifa" value="1">
                         <input type="hidden" name="huerto_id" value="{{ huerto.id }}"> 

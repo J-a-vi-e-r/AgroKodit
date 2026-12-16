@@ -7,9 +7,9 @@
 {% elif cargo == 'jefe/a de cuadrilla' or cargo == 'jefe de cuadrilla/a' or cargo == 'jefe de cuadrilla' %}
 <nav class="d-grid gap-2 mb-4 d-lg-none" aria-label="Accesos del jefe de cuadrilla">
     <h3 class="h6">Mis Cuadrillas</h3>
-    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=resumen" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
-    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=integrantes" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
-    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=registros" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
+    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=resumen{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
+    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=integrantes{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
+    <a class="btn btn-outline-success text-start" href="{% url 'jefe_cuadrilla' %}?seccion=registros{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
 </nav>
 {% elif cargo == 'planillera/o' %}
 <a class="btn btn-outline-success w-100 mb-4 d-lg-none" href="{% url 'planillera' %}">Volver a mi jornada</a>

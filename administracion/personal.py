@@ -112,7 +112,7 @@ class PersonalForm(forms.Form):
         if predio and huerto and huerto.predio_id != predio.pk:
             self.add_error('huerto_id', 'El huerto no pertenece al predio seleccionado.')
         if cuartel and ((huerto and cuartel.huerto_id != huerto.pk)
-                       or (predio and cuartel.huerto.predio_id != predio.pk)):
+                       or (predio and (huerto or cuartel.huerto).predio_id != predio.pk)):
             self.add_error('cuartel_id', 'El cuartel no corresponde a la ubicación seleccionada.')
         if self.instancia is None:
             return datos
@@ -134,6 +134,24 @@ class PersonalForm(forms.Form):
         return datos
 
 
+def _existe_rut(modelo, campo, rut):
+    # Prefiltro en MongoDB para no traer todos los identificadores a Python.
+    # Admitir ceros iniciales, separadores históricos y K minúscula. La
+    # normalización común decide la equivalencia exacta, incluso con espacios.
+    cuerpo, dv = rut.split('-')
+    separador = r'[^0-9-]*'
+    patron = r'^[^1-9-]*' + separador.join(cuerpo + '-') + separador
+    patron += ('[Kk]' if dv == 'K' else dv) + separador + '$'
+    candidatos = modelo.objects.filter(**{campo + '__regex': patron}).values_list(campo, flat=True)
+    return any(normalizar_rut(valor, comprobar=False) == rut for valor in candidatos)
+
+
+class AltaInvalida(ValidationError):
+    def __init__(self, formulario):
+        self.formulario = formulario
+        super().__init__([str(e) for errores in formulario.errors.values() for e in errores])
+
+
 class AltaPersonalForm(PersonalForm):
     rut = forms.CharField(max_length=12, widget=forms.TextInput(attrs={'id': 'input_rut', 'placeholder': 'Ej: 11111111-1'}))
     nombre = forms.CharField(max_length=150)
@@ -147,17 +165,18 @@ class AltaPersonalForm(PersonalForm):
             datos['cuartel_id'] = datos.get('cuartel', '')
             args = (datos,) + args[1:]
         super().__init__(*args, **kwargs)
+        if self.is_bound:
+            # Para validar solo hacen falta las claves, no las etiquetas del selector.
+            self.fields['cuartel_id'].queryset = Cuartel.objects.all()
         # Conservar el nombre usado por los selectores dependientes existentes.
         self.fields['cuartel_id'].required = False
         self.fields['cuartel_id'].widget.attrs['id'] = 'select-cuartel'
 
     def clean_rut(self):
         rut = normalizar_rut(self.cleaned_data['rut'])
-        existentes = list(Trabajador.objects.values_list('rut', flat=True))
-        if any(normalizar_rut(valor, comprobar=False) == rut for valor in existentes):
+        if _existe_rut(Trabajador, 'rut', rut):
             raise forms.ValidationError('El RUT ya tiene una cuenta. Busca al trabajador y reactívalo; no crees otra cuenta.')
-        cuentas = User.objects.values_list('username', flat=True)
-        if any(normalizar_rut(valor, comprobar=False) == rut for valor in cuentas):
+        if _existe_rut(User, 'username', rut):
             raise forms.ValidationError('Ya existe una cuenta con ese RUT. Solicita al administrador revisar su perfil; no repitas el alta.')
         return rut
 
@@ -174,10 +193,10 @@ class AltaPersonalForm(PersonalForm):
 
 @autorizacion_fresca
 def registrar_personal(*, usuario, datos):
-    exigir_gestor(usuario)
+    # Sin contexto de lectura, PersonalForm relee cuenta, grupo y cargo del gestor.
     formulario = AltaPersonalForm(datos, usuario=usuario)
     if not formulario.is_valid():
-        raise ValidationError([str(e) for errores in formulario.errors.values() for e in errores])
+        raise AltaInvalida(formulario)
     valores = formulario.cleaned_data
     if connection.vendor == 'djongo':
         return _registrar_personal_mongo(valores)

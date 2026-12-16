@@ -1,4 +1,5 @@
 import uuid
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -141,3 +142,60 @@ class GestionCuadrillasTests(TestCase):
         self.assertEqual(
             MiembroCuadrilla.objects.get(trabajador=self.cosechador).cuadrilla_id, self.cuadrilla.pk
         )
+
+    def test_guardado_valida_un_solo_formulario_y_respeta_uuid(self):
+        clave = str(uuid.uuid4())
+        datos = self.datos(operacion_uuid=clave, trabajadores=[])
+        with patch.object(CuadrillaForm, "clean", autospec=True, side_effect=CuadrillaForm.clean) as validar:
+            self.assertEqual(self.client.post(self.url, datos).status_code, 302)
+            self.assertEqual(validar.call_count, 1)
+            self.assertEqual(self.client.post(self.editar, datos).status_code, 302)
+            self.assertEqual(validar.call_count, 2)
+        self.assertEqual(self.client.post(self.url, datos).status_code, 200)
+        self.assertEqual(Cuadrilla.objects.count(), 2)
+
+    def test_listado_comparte_responsables_e_integrantes(self):
+        from pymongo.collection import Collection
+        from ..models import AsignacionJefeCuadrilla
+
+        jefe = User.objects.create_user(username="jefe-compartido", first_name="Jefatura común")
+        Trabajador.objects.create(usuario=jefe, rut="88888888-8", cargo="Jefe de Cuadrilla")
+        for n in range(10):
+            grupo = self.cuadrilla if not n else Cuadrilla.objects.create(
+                nombre=f"Equipo {n}", cuartel=self.cuadrilla.cuartel, planillera=self.usuario,
+            )
+            AsignacionJefeCuadrilla.objects.create(cuadrilla=grupo, jefe=jefe)
+            if n in (0, 9):
+                with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as consultas:
+                    respuesta = self.client.get(self.url)
+                self.assertContains(respuesta, "Jefatura común", count=2 * (n + 1) + 1)
+                self.assertContains(respuesta, "Integrante disponible")
+                self.assertContains(respuesta, self.huerto.predio.nombre)
+                tablas = [c.args[0].name for c in consultas.call_args_list]
+                with self.subTest(cuadrillas=n + 1):
+                    # La plantilla base pide además el perfil del actor para su QR.
+                    self.assertEqual(tablas.count(Trabajador._meta.db_table), 2)
+                    for modelo in (MiembroCuadrilla, Cuartel, Huerto):
+                        self.assertEqual(tablas.count(modelo._meta.db_table), 1)
+                    self.assertLessEqual(tablas.count(User._meta.db_table), 2)
+
+    def test_conserva_inactivos_y_revoca_responsable(self):
+        User.objects.filter(pk__in=[self.otro.usuario_id, self.disponible.usuario_id]).update(is_active=False)
+        ajax = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        respuesta = self.client.get(self.editar, **ajax)
+        self.assertContains(respuesta, "Inactivo (asignación conservada)")
+        self.assertNotContains(respuesta, "Integrante disponible")
+        datos = self.datos(trabajadores=[self.otro.pk])
+        self.assertEqual(self.client.post(self.editar, datos, **ajax).status_code, 200)
+        self.assertTrue(MiembroCuadrilla.objects.filter(trabajador=self.otro).exists())
+        User.objects.filter(pk=self.planillera_nueva.pk).update(is_active=False)
+        self.assertEqual(self.client.post(self.editar, datos, **ajax).status_code, 400)
+
+    def test_fallo_al_incorporar_integrantes_revierte_alta(self):
+        from django.db import DatabaseError
+
+        with patch.object(MiembroCuadrilla.objects, "bulk_create", side_effect=DatabaseError):
+            with self.assertRaises(DatabaseError):
+                guardar_cuadrilla(usuario=self.admin, datos=self.datos())
+        self.assertEqual(Cuadrilla.objects.count(), 1)
+        self.assertFalse(MiembroCuadrilla.objects.filter(trabajador=self.disponible).exists())

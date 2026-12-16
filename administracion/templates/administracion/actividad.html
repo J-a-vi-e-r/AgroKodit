@@ -9,9 +9,11 @@
         <h1>Registro de actividad</h1>
         <span><i class="bi bi-clock" aria-hidden="true"></i> Hora de Santiago</span>
     </header>
-    <form class="agro-superficie" method="get" aria-label="Filtrar actividad">
+    <form class="agro-superficie" method="get" aria-label="Filtrar actividad" data-consulta="Filtrando actividad…">
         {% for campo in filtros %}
+        {% if campo.is_hidden %}{{ campo }}{{ campo.errors }}{% else %}
         <div>{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+        {% endif %}
         {% endfor %}
         <div class="d-flex gap-2">
             <button class="btn btn-success agro-boton" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Filtrar</button>
@@ -35,14 +37,16 @@
             <summary>
                 <time datetime="{{ evento.local|date:'c' }}">{{ evento.local|date:"H:i:s" }}</time>
                 <span><strong>{{ evento.titulo }}</strong><small>{{ evento.seccion }}</small></span>
-                <span>{{ evento.rol|default:"Sin información histórica" }}<small>Cuenta · {{ evento.responsable|slice:"-8:" }}</small></span>
+                <span><strong>{{ evento.nombre|default:"Cuenta sin nombre verificable" }}</strong><small>{{ evento.rol|default:"Sin información histórica" }}</small></span>
                 <i class="bi bi-chevron-down" aria-hidden="true"></i>
             </summary>
             <div class="detalle-actividad">
+                {% if evento.contexto %}<p>{{ evento.contexto }}</p>{% endif %}
+                <p>Cuenta · {{ evento.responsable }}</p>
                 {% if evento.detalle %}<p>{{ evento.detalle }}</p>{% endif %}
                 <p>Referencia de {{ evento.seccion|lower }} · {{ evento.entidad }}</p>
                 {% if evento.accion == "respuesta" %}<p>El servidor emitió la respuesta. No consta si se abrió o guardó el archivo.</p>{% endif %}
-                <a href="{% querystring responsable=evento.responsable pagina=None %}">Filtrar por cuenta {{ evento.responsable }}</a>
+                <a href="{% querystring responsable=evento.responsable nombre=None pagina=None %}">Filtrar por responsable</a>
             </div>
         </details>
         {% endfor %}

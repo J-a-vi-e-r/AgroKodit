@@ -4,7 +4,7 @@ from . import qr_views
 from . import pwa_views
 from . import offline_views
 from . import panel_jefe, asistencia, observaciones
-from . import reportes_views, actividad_views
+from . import reportes_views, actividad_views, cierres
 from . import invitaciones_views
 from . import autorregistro_views
 from . import asignaciones_views
@@ -18,6 +18,7 @@ urlpatterns = [
     path('actividad/', lectura_por_peticion(actividad_views.listado), name='actividad'),
     path('estadisticas/', lectura_por_peticion(estadisticas), name='estadisticas'),
     path('mi-perfil/', perfil_views.mi_perfil, name='mi_perfil'),
+    path('mi-perfil/posponer-contacto/', perfil_views.posponer_contacto, name='posponer_contacto'),
     path('mi-perfil/aviso/', perfil_views.aviso, name='cerrar_aviso_datos'),
     path('sesion/estado/', lectura_por_peticion(sesion_views.estado), name='sesion_estado'),
     path('registrarse/', autorregistro_views.registro, name='registro_invitacion'),
@@ -25,13 +26,14 @@ urlpatterns = [
     path('privacidad/', autorregistro_views.privacidad, name='politica_privacidad'),
     path('invitaciones/', lectura_por_peticion(invitaciones_views.gestionar), name='invitaciones'),
     path('planillera/cuadrillas/<uuid:cuadrilla_id>/resumen/', views.resumen_cuadrilla_planillera, name='resumen_cuadrilla_planillera'),
+    path('jornadas/', cierres.panel, name='cierres'),
     path('documentos/', lectura_por_peticion(reportes_views.panel), name='panel_reportes'),
     path('documentos/resultados/', lectura_por_peticion(reportes_views.resultados), name='resultados_reportes'),
     path('documentos/reporte.pdf', reportes_views.documento, name='documento_pdf'),
     path('reportes-jornada/', lectura_por_peticion(reportes_views.lista), name='reportes_jornada'),
     path('reportes-jornada/<uuid:jornada_id>/pdf/', lectura_por_peticion(reportes_views.pdf), name='reporte_jornada_pdf'),
     path('planillera/jornadas/<uuid:jornada_id>/revision/', reportes_views.revision, name='revisar_cierre_jornada'),
-    path('planillera/jornadas/<uuid:jornada_id>/finalizar/', reportes_views.finalizar, name='finalizar_jornada_reporte'),
+    path('jornadas/<uuid:jornada_id>/finalizar/', reportes_views.finalizar, name='finalizar_jornada_reporte'),
     path('recursos-humanos/', lectura_por_peticion(views.trabajadores), name='recursos_humanos'),
     path('recursos-humanos/trabajadores/<str:rut>/asignar/', lectura_por_peticion(asignaciones_views.asignar),
          name='asignar_pendiente_rrhh'),

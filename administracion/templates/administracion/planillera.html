@@ -20,7 +20,7 @@
             {% endfor %}
             <ul class="nav nav-pills planillera-tabs mb-3" role="tablist" aria-label="Registro de cosechas">
                 <li class="nav-item" role="presentation"><button class="nav-link {% if not pestana_cuadrillas %}active{% endif %}" id="entregas-tab" data-bs-toggle="tab" data-bs-target="#entregas-panel" type="button" role="tab" aria-controls="entregas-panel" aria-selected="{% if pestana_cuadrillas %}false{% else %}true{% endif %}">Entregas</button></li>
-                {% if not offline_publica %}<li class="nav-item" role="presentation"><button class="nav-link {% if pestana_cuadrillas %}active{% endif %}" id="cuadrillas-tab" data-bs-toggle="tab" data-bs-target="#cuadrillas-panel" type="button" role="tab" aria-controls="cuadrillas-panel" aria-selected="{% if pestana_cuadrillas %}true{% else %}false{% endif %}">Bines</button></li>{% endif %}
+                <li class="nav-item" role="presentation"><button class="nav-link {% if pestana_cuadrillas %}active{% endif %}" id="cuadrillas-tab" data-bs-toggle="tab" data-bs-target="#cuadrillas-panel" type="button" role="tab" aria-controls="cuadrillas-panel" aria-selected="{% if pestana_cuadrillas %}true{% else %}false{% endif %}">Bines</button></li>
                 {% if not offline_publica %}<li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="registros-tab" data-bs-toggle="tab" data-bs-target="#registros-panel" aria-controls="registros-panel" aria-selected="false">Registros</button></li>{% endif %}
             </ul>
             <div class="tab-content">
@@ -94,6 +94,7 @@
             </div>
             <div class="tab-pane {% if pestana_cuadrillas %}show active{% endif %}" id="cuadrillas-panel" role="tabpanel" aria-labelledby="cuadrillas-tab">
                 {% if not offline_publica %}{% include 'administracion/cuadrillas_planillera.html' %}{% endif %}
+                {% include 'administracion/bines.html' %}
             </div>
             {% if not offline_publica %}<div class="tab-pane" id="registros-panel" role="tabpanel" aria-labelledby="registros-tab">{% include 'administracion/registros_planillera.html' %}</div>{% endif %}
             </div>
@@ -104,14 +105,14 @@
 </div>
 {% if not offline_publica %}
 <script src="{% static 'administracion/js/calendario_operativo.js' %}"></script>
-<script src="{% static 'administracion/js/registros_planillera.js' %}"></script>
+<script src="{% static 'administracion/js/registros_planillera.js' %}?v=grupo-2"></script>
 {% endif %}
 {{ datos_trabajadores|json_script:'datosTrabajadoresCosecha' }}
 <script src="{% static 'administracion/js/formato_rut.js' %}?v=busqueda-2"></script>
 <script src="{% static 'administracion/js/planillera.js' %}?v=r11"></script>
 <script src="{% static 'administracion/vendor/jsQR.js' %}"></script>
 <script src="{% static 'administracion/js/lector_qr.js' %}?v=r2"></script>
-<script src="{% static 'administracion/js/cuadrillas.js' %}?v=campo-1"></script>
-<script src="{% static 'administracion/js/jornada_offline.js' %}?v=r2"></script>
-{% if reportes_preparados %}<script src="{% static 'administracion/js/reportes_jornada.js' %}?v=r11"></script>{% endif %}
+<script src="{% static 'administracion/js/cuadrillas.js' %}?v=bin-1"></script>
+<script src="{% static 'administracion/js/jornada_offline.js' %}?v=entregas-3"></script>
+<script src="{% static 'administracion/js/bines.js' %}?v=bin-1"></script>
 {% endblock %}

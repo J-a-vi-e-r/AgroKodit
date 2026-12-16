@@ -77,6 +77,11 @@ def contexto(grupo, fecha, cerrada):
                 editable=fecha == timezone.localdate() and not cerrada and not (ultima and ultima.cierre))
 
 
+def _confirmar(nota):
+    return JsonResponse(dict(ok=True, version=nota.version, texto=nota.texto, nombre=nota.nombre,
+                             momento=timezone.localtime(nota.momento).strftime('%d/%m/%Y %H:%M')))
+
+
 def _error(mensaje, estado=400):
     return JsonResponse({'error': mensaje}, status=estado)
 
@@ -119,7 +124,7 @@ def observacion(request, cuadrilla_id):
     elif accion != 'guardar' or not texto or len(texto) > 500:
         return _error('Escribe una observación de 1 a 500 caracteres.')
     if anterior and anterior.texto == texto:
-        return JsonResponse({'ok': True})
+        return _confirmar(anterior)
     try:
         fila = _insertar(grupo.pk, fecha, anterior, texto=texto, responsable=str(usuario.pk),
                          nombre=usuario.get_full_name())
@@ -129,4 +134,4 @@ def observacion(request, cuadrilla_id):
         return _error('No fue posible confirmar el guardado. Revisa la jornada antes de reintentar.', 503)
     tipo = 'retirar' if not texto else ('editar' if anterior and anterior.texto else 'crear')
     actividad.registrar(usuario, 'observaciones', tipo, fila.pk, operacion=fila.pk)
-    return JsonResponse({'ok': True})
+    return _confirmar(fila)

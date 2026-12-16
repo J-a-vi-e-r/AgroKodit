@@ -21,6 +21,14 @@ class HistorialTemporeroTests(TestCase):
     def consultar(self, **parametros):
         return self.client.get(reverse("historial_temporero"), parametros)
 
+    def test_semana_cruza_mes_sin_mezclar_indicadores(self):
+        self.entrega(momento=datetime(2025, 12, 31, 16, tzinfo=zona_utc.utc), precio=720)
+        self.entrega(momento=datetime(2026, 1, 12, 16, tzinfo=zona_utc.utc))
+        contexto = self.consultar(fecha="2026-01-01").context
+        self.assertEqual(contexto['grafico']['dias'][-2]['confirmada'], 720)
+        self.assertEqual(contexto['historial']['cantidad_entregas'], 0)
+        self.assertEqual(contexto['calendario']['dias_actividad'], {date(2026, 1, 12)})
+
     def test_anonimo_roles_y_post_no_pueden_consultar(self):
         self.client.logout()
         self.assertEqual(self.consultar().status_code, 302)
@@ -111,6 +119,23 @@ class HistorialTemporeroTests(TestCase):
         historial = self.consultar().context["historial"]
         self.assertEqual(historial["confirmada"], 12000)
         self.assertEqual(historial["repartos"], [])
+
+    def test_ultimas_entregas_primero_con_tarifas_originales(self):
+        for hora, precio in ((15, 1200), (16, 1500)):
+            self.entrega(momento=datetime(2026, 10, 4, hora, tzinfo=zona_utc.utc), precio=precio)
+        respuesta = self.consultar(fecha="2026-10-04")
+        filas = respuesta.context['historial']['entregas']
+        self.assertEqual([fila['tarifa'] for fila in filas], [1500, 1200])
+        self.assertContains(respuesta, "$1.500")
+        self.assertContains(respuesta, "$1.200")
+
+    def test_aporte_abierto_sin_bin_no_es_error_historico(self):
+        jornada = self.jornada(fecha=date(2026, 10, 4))
+        self.entrega(jornada=jornada, precio=0)
+        respuesta = self.consultar(fecha="2026-10-04")
+        self.assertContains(respuesta, "Aporte registrado. Aún no hay bines completados.")
+        self.assertNotContains(respuesta, "faltan datos históricos")
+        self.assertIsNone(respuesta.context["historial"]["provisional"])
 
     def test_reparto_prop_cerrado_o_provisional_una_vez_y_fecha_jornada(self):
         jornada = self.jornada(fecha=date(2026, 10, 4))

@@ -49,9 +49,11 @@ class CompatibilidadCierreTests(TransactionTestCase):
 
     def finalizar(self):
         jornada = obtener_jornada(self.cuadrilla)
-        token = informes.preparar_revision(self.usuario, jornada.pk)[2]
+        from .tests_cuadrillas import jefe_cierre
+        self.responsable = jefe_cierre(self)
+        token = informes.preparar_revision(self.responsable, jornada.pk)[2]
         return informes.finalizar_con_reporte(
-            usuario=self.usuario,
+            usuario=self.responsable,
             jornada_id=jornada.pk,
             token=token,
             confirmado=True,
@@ -90,7 +92,7 @@ class CompatibilidadCierreTests(TransactionTestCase):
             {"CAPACHO": 500, "KG": 501, "CAJA": 502, "BIN": 503},
         )
         self.assertEqual(float(datos["total"]), 2757.5)
-        self.assertEqual(str(datos["responsable_id"]), str(self.usuario.pk))
+        self.assertEqual(str(datos["responsable_id"]), str(self.responsable.pk))
         self.assertTrue(all(str(e["planillera_id"]) == str(self.usuario.pk) for e in datos["entregas"]))
 
     @override_settings(REPORTES_PDF_ACTIVOS=True)
@@ -167,7 +169,7 @@ class CompatibilidadCierreTests(TransactionTestCase):
         anterior = self.usuario
         self.usuario = nueva
         datos = informes.datos_reporte(self.finalizar())
-        self.assertEqual(str(datos["responsable_id"]), str(nueva.pk))
+        self.assertEqual(str(datos["responsable_id"]), str(self.responsable.pk))
         self.assertCountEqual(
             [str(f["planillera_id"]) for f in datos["entregas"]], [str(anterior.pk), "None"]
         )

@@ -37,15 +37,19 @@ def asignaciones_disponibles():
                for indice in base[tabla].index_information().values())
 
 
-def cuadrillas_del_jefe(usuario):
+def _cuadrillas_y_disponibilidad(usuario):
     if not es_jefe_cuadrilla(usuario):
         raise PermissionDenied('Solo Jefe/a de Cuadrilla puede consultar este panel.')
     if not asignaciones_disponibles():
-        return Cuadrilla.objects.none()
+        return Cuadrilla.objects.none(), False
     # Materializar las claves evita JOIN y subconsultas incompatibles con Djongo.
     claves = list(AsignacionJefeCuadrilla.objects.filter(jefe_id=usuario.pk)
                   .values_list('cuadrilla_id', flat=True))
-    return Cuadrilla.objects.filter(pk__in=claves).order_by('nombre')
+    return Cuadrilla.objects.filter(pk__in=claves).order_by('nombre'), True
+
+
+def cuadrillas_del_jefe(usuario):
+    return _cuadrillas_y_disponibilidad(usuario)[0]
 
 
 def elegible(persona, usuario, cuadrilla):
@@ -66,6 +70,20 @@ def resumen_produccion(cuadrilla, fecha):
     claves = list(jornadas)
     entregas = list(RegistroCosecha.objects.filter(jornada_cuadrilla_id__in=claves))
     bines = list(BinCuadrilla.objects.filter(jornada_id__in=claves))
+    from . import trazabilidad
+    from .models import TrazabilidadCosecha
+    from .responsables import nombres_cuentas
+    autores = {}
+    if entregas and trazabilidad.habilitada():
+        autores = dict(TrazabilidadCosecha.objects.filter(
+            estado='CONFIRMADO', entrega_uuid__in=[e.entrega_uuid for e in entregas]
+        ).values_list('entrega_uuid', 'planillera_identificador'))
+    nombres = nombres_cuentas([*autores.values(), *(b.planillera_id for b in bines)])
+
+    def registro_de(clave):
+        persona = nombres.get(str(clave))
+        return persona + ' · Planillera/o' if persona else 'Sin nombre acreditado'
+
     miembros = list(MiembroCuadrilla.objects.filter(cuadrilla_id=cuadrilla.pk))
     ids = {m.trabajador_id for m in miembros} | {r.trabajador_id for r in entregas}
     trabajadores = {t.pk: t for t in Trabajador.objects.filter(pk__in=list(ids))}
@@ -119,14 +137,15 @@ def resumen_produccion(cuadrilla, fecha):
                           'nombre': nombre(registro.trabajador_id), 'cantidad': registro.cantidad,
                           'cantidad_texto': format(cantidad.normalize(), 'f') if cantidad.is_finite() and cantidad > 0 else 'Por revisar',
                           'unidad': dict(Huerto.UNIDADES_COSECHA).get(registro.unidad_aplicada, 'Unidad desconocida'),
-                          'aporte': colectiva})
+                          'aporte': colectiva, 'registro_de': registro_de(autores.get(registro.entrega_uuid))})
     for registro in bines:
         registro.jornada = jornadas[registro.jornada_id]
+        registro.registro_de = registro_de(registro.planillera_id)
         for periodo in ['semana'] + (['dia'] if registro.jornada.fecha == fecha else []):
             periodos[periodo]['bines'] += 1
     for resumen in periodos.values():
         resumen['produccion'] = [
-            {'unidad': etiquetas.get(unidad, 'Unidad desconocida'), 'cantidad': cantidad,
+            {'codigo': unidad, 'unidad': etiquetas.get(unidad, 'Unidad desconocida'), 'cantidad': cantidad,
              'cantidad_texto': format(cantidad.normalize(), 'f'),
              'aportes': resumen['aportes'][unidad], 'aportes_texto': format(resumen['aportes'][unidad].normalize(), 'f')}
             for unidad, cantidad in sorted(resumen['unidades'].items())]
@@ -142,9 +161,8 @@ def resumen_produccion(cuadrilla, fecha):
 @require_GET
 @never_cache
 def panel(request):
-    if not es_jefe_cuadrilla(request.user):
-        raise PermissionDenied('Solo Jefe/a de Cuadrilla puede consultar este panel.')
-    asignadas = list(cuadrillas_del_jefe(request.user))
+    grupos, disponibles = _cuadrillas_y_disponibilidad(request.user)
+    asignadas = list(grupos.select_related('cuartel__huerto__predio'))
     elegida = request.GET.get('cuadrilla')
     cuadrilla = next((c for c in asignadas if str(c.pk) == elegida), None) if elegida else (asignadas[0] if asignadas else None)
     if elegida and cuadrilla is None:
@@ -166,8 +184,9 @@ def panel(request):
         obs = observaciones.contexto(cuadrilla, fecha, resumen['asistencia']['cerrada'])
     return render(request, 'administracion/jefe_cuadrilla.html', {
         'asignadas': asignadas, 'cuadrilla_actual': cuadrilla, 'fecha': fecha, 'hoy': hoy,
+        'reportes_preparados': getattr(settings, 'COSECHA_REPORTES_ACTIVOS', False),
         'obs': obs, 'resumen': resumen, 'asistencia': resumen['asistencia'] if resumen else None,
         'pagina': Paginator(resumen['historial'], 25).get_page(request.GET.get('pagina')) if resumen else None,
         'pagina_bines': Paginator(resumen['bines'], 25).get_page(request.GET.get('pagina_bines')) if resumen else None,
-        'asignaciones_pendientes': not asignaciones_disponibles(),
+        'asignaciones_pendientes': not disponibles,
     })

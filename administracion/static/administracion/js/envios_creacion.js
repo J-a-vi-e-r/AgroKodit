@@ -28,6 +28,7 @@
             nodo.className = 'small m-3'; nodo.setAttribute('role', 'status'); nodo.setAttribute('aria-live', 'polite');
             formulario.append(nodo);
         }
+        nodo.classList.remove('visually-hidden');
         nodo.textContent = texto;
         return nodo;
     }
@@ -37,6 +38,7 @@
             boton.innerHTML = html; boton.disabled = desactivado;
             if (ocupado === null) boton.removeAttribute('aria-busy'); else boton.setAttribute('aria-busy', ocupado);
         });
+        if (estado.boton) estado.boton.style.minWidth = estado.ancho;
         estado.accion?.remove();
         if (estado.ocupado === null) formulario.removeAttribute('aria-busy'); else formulario.setAttribute('aria-busy', estado.ocupado);
     }
@@ -70,13 +72,19 @@
             elemento.disabled = true;
         });
         if (boton?.tagName === 'BUTTON') {
+            // No encoger el control al sustituir el texto por el estado transitorio.
+            estado.boton = boton;
+            estado.ancho = boton.style.minWidth;
+            const ancho = boton.getBoundingClientRect().width;
+            if (ancho && !boton.classList.contains('w-100')) boton.style.minWidth = 'min(100%, ' + ancho + 'px)';
             boton.innerHTML = '';
             const icono = animacion();
             const etiqueta = document.createElement('span'); etiqueta.textContent = texto || formulario.dataset.textoEnvio || 'Guardando…';
             boton.append(icono, etiqueta); boton.setAttribute('aria-busy', 'true');
         }
         formulario.setAttribute('aria-busy', 'true');
-        aviso(formulario, texto || formulario.dataset.textoEnvio || 'Guardando…');
+        const mensaje = aviso(formulario, texto || formulario.dataset.textoEnvio || 'Guardando…');
+        mensaje.classList.toggle('visually-hidden', boton?.tagName === 'BUTTON');
         estados.set(formulario, estado);
         if (!externo) marcar(formulario, estado);
         // Un POST tradicional puede continuar en el servidor aunque se corte la

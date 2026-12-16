@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import Huerto, JornadaCuadrilla, RegistroCosecha
-from .servicios_cuadrillas import resumen_jornada
+from .servicios_cuadrillas import cargar_operaciones_jornadas, resumen_jornada
 
 
 def consulta_entregas(trabajador_id, desde, hasta, jornadas):
@@ -43,27 +43,30 @@ def fecha_entrega(registro, jornada):
 
 
 def entregas_periodo(trabajador, desde, hasta, solo_fechas=False):
-    """Consultas por intervalo, sin JOIN ni descargar jornadas de toda la historia."""
+    """Consultas por intervalo, sin descargar jornadas de toda la historia."""
     # Solo identificadores del intervalo; no datos de integrantes de otras jornadas.
     vigentes = list(JornadaCuadrilla.objects.filter(fecha__gte=desde, fecha__lte=hasta)
                     .values_list('pk', flat=True))
     consulta = consulta_entregas(trabajador.pk, desde, hasta, vigentes)
     if solo_fechas:
         consulta = consulta.only('fecha', 'registrada_en', 'jornada_cuadrilla_id')
-    registros = list(consulta)
-    ids = {r.jornada_cuadrilla_id for r in registros if r.jornada_cuadrilla_id is not None}
-    consulta_jornadas = JornadaCuadrilla.objects.filter(pk__in=list(ids))
-    if solo_fechas:
-        consulta_jornadas = consulta_jornadas.only('fecha')
-    # Incluir la referencia de registros capturados cerca del límite pero cuya
-    # jornada pertenece a otro mes: no atribuirlos al día de captura por error.
-    return registros, {j.pk: j for j in consulta_jornadas}
+    return con_jornadas(consulta)
 
 
-def calendario_trabajador(trabajador, mes, seleccionada, hoy):
+def con_jornadas(consulta):
+    # La relación es opcional. Conservar también las entregas sin jornada
+    # y la fecha de la jornada aunque quede fuera del intervalo de captura.
+    registros = list(consulta.select_related('jornada_cuadrilla'))
+    return registros, {r.jornada_cuadrilla_id: r.jornada_cuadrilla for r in registros
+                       if r.jornada_cuadrilla is not None}
+
+
+def calendario_trabajador(trabajador, mes, seleccionada, hoy, *, entregas=None):
     """Indicadores derivados de cosechas propias; nunca son asistencia formal."""
     ultimo = date(mes.year, mes.month, monthrange(mes.year, mes.month)[1])
-    registros, jornadas = entregas_periodo(trabajador, mes, ultimo, solo_fechas=True)
+    if entregas is None:
+        entregas = entregas_periodo(trabajador, mes, ultimo, solo_fechas=True)
+    registros, jornadas = entregas
     actividad = set()
     for registro in registros:
         fecha = fecha_entrega(registro, jornadas.get(registro.jornada_cuadrilla_id))
@@ -105,24 +108,30 @@ def calendario_trabajador(trabajador, mes, seleccionada, hoy):
 
 def historial_diario(trabajador, fecha):
     """Consulta propia: entregas y una sola participación por jornada colectiva."""
-    registros, jornadas = entregas_periodo(trabajador, fecha, fecha)
-    return _historial_preparado(trabajador, fecha, registros, jornadas)
+    return historial_periodo(trabajador, fecha, fecha)[fecha]
 
 
-def historial_periodo(trabajador, desde, hasta):
+def historial_periodo(trabajador, desde, hasta, *, entregas=None):
     """Una obtención por intervalo; el cálculo de cada día conserva sus reglas."""
-    registros, jornadas = entregas_periodo(trabajador, desde, hasta)
+    registros, jornadas = entregas if entregas is not None else entregas_periodo(trabajador, desde, hasta)
     por_fecha = defaultdict(list)
+    colectivas = set()
     for registro in registros:
-        fecha = fecha_entrega(registro, jornadas.get(registro.jornada_cuadrilla_id))
+        jornada = jornadas.get(registro.jornada_cuadrilla_id)
+        fecha = fecha_entrega(registro, jornada)
         if fecha is not None and desde <= fecha <= hasta:
             por_fecha[fecha].append(registro)
+            if jornada is not None and jornada.modalidad_pago == 'COLECTIVO_BIN':
+                colectivas.add(jornada.pk)
+    # Los demás aportes solo intervienen en el reparto de las jornadas propias.
+    aportes, bines, personas = cargar_operaciones_jornadas(list(colectivas), con_personas=True)
+    lotes = {pk: (bines[pk], aportes[pk], personas) for pk in colectivas}
     return {desde + timedelta(days=n): _historial_preparado(
-                trabajador, desde + timedelta(days=n), por_fecha[desde + timedelta(days=n)], jornadas)
+                trabajador, desde + timedelta(days=n), por_fecha[desde + timedelta(days=n)], jornadas, lotes)
             for n in range((hasta - desde).days + 1)}
 
 
-def _historial_preparado(trabajador, fecha, registros, jornadas):
+def _historial_preparado(trabajador, fecha, registros, jornadas, lotes):
     produccion, detalles, colectivos = defaultdict(Decimal), [], {}
     confirmada, provisional = Decimal(0), Decimal(0)
     confirmada_conocida = provisional_conocida = False
@@ -154,7 +163,7 @@ def _historial_preparado(trabajador, fecha, registros, jornadas):
         hora = registro.registrada_en
         if hora is not None and timezone.is_naive(hora):
             hora = timezone.make_aware(hora, zona_utc.utc)
-        fila = {'hora': hora, 'cantidad': cantidad, 'unidad': unidad, 'tarifa': tarifa,
+        fila = {'referencia': registro.entrega_uuid, 'hora': hora, 'cantidad': cantidad, 'unidad': unidad, 'tarifa': tarifa,
                 'monto': None, 'estado': 'Por confirmar', 'colectiva': False}
         detalles.append(fila)
         if jornada is not None and jornada.modalidad_pago == 'COLECTIVO_BIN':
@@ -170,14 +179,18 @@ def _historial_preparado(trabajador, fecha, registros, jornadas):
         else:
             desconocidos += 1
 
+    sin_bines = 0
     repartos = []
     for grupo in colectivos.values():
         jornada = grupo['jornada']
         participacion = {'estado': 'Por confirmar', 'monto': None}
         try:
             # El servicio valida los aportes de la jornada y aplica su redondeo habitual.
-            resumen = resumen_jornada(jornada)
+            resumen = resumen_jornada(jornada, lote=lotes[jornada.pk])
             propias = [fila for fila in resumen['reparto'] if fila['trabajador_id'] == trabajador.pk]
+            if propias and not resumen['cantidad_bines'] and not jornada.cerrada_en:
+                sin_bines += 1
+                participacion.update(esperando_bin=True, estado='A la espera de bin')
             if not resumen['cantidad_bines'] or not propias:
                 raise ValidationError('Faltan datos del reparto.')
             monto = numero(propias[0]['monto'])
@@ -203,6 +216,7 @@ def _historial_preparado(trabajador, fecha, registros, jornadas):
             'confirmada': confirmada if confirmada_conocida or not desconocidos else None,
             'provisional': provisional if provisional_conocida or not desconocidos else None,
             'repartos': repartos, 'desconocidos': desconocidos,
+            'sin_bines': sin_bines, 'faltan_datos': desconocidos > sin_bines,
             'mostrar_provisional': any(not g['jornada'].cerrada_en for g in colectivos.values()),
             'parcial': bool(desconocidos and (confirmada_conocida or provisional_conocida)),
             'cantidad_entregas': len(detalles)}
@@ -229,7 +243,9 @@ def grafico_historial(periodo, seleccionada):
                     partes.append('Confirmada: ' + moneda_cl(resumen['confirmada']))
                 if resumen['mostrar_provisional'] and resumen['provisional'] is not None:
                     partes.append('Provisional: ' + moneda_cl(resumen['provisional']))
-                if resumen['desconocidos']:
+                if resumen['sin_bines']:
+                    partes.append('A la espera de bin')
+                if resumen['faltan_datos']:
                     partes.append('Importe parcial; hay valores por confirmar' if resumen['parcial'] else 'Por confirmar')
                 dia.update(total=total, importe=moneda_cl(total), estado=' · '.join(partes),
                            confirmada=resumen['confirmada'], provisional=resumen['provisional'])
@@ -260,7 +276,7 @@ def resumen_trabajador(trabajador, hoy=None):
     registros = consulta_entregas(trabajador.pk, lunes, hoy, vigentes)
     periodos = {nombre: {'produccion': defaultdict(Decimal), 'aportes': defaultdict(Decimal),
                         'ganancia': Decimal(0), 'provisional': Decimal(0), 'pendientes': 0,
-                        'colectiva_pendiente': False, 'registros': 0} for nombre in ('hoy', 'semana')}
+                        'colectiva_pendiente': False, 'sin_bines': False, 'con_bines': False, 'registros': 0} for nombre in ('hoy', 'semana')}
     colectivas = set()
     for registro in registros:
         jornada = jornadas.get(registro.jornada_cuadrilla_id)
@@ -305,6 +321,7 @@ def resumen_trabajador(trabajador, hoy=None):
             else:
                 periodos[nombre]['provisional'] += monto
                 periodos[nombre]['colectiva_pendiente'] = True
+                periodos[nombre]['con_bines' if reparto['cantidad_bines'] else 'sin_bines'] = True
     etiquetas = {codigo: etiqueta.lower() for codigo, etiqueta in Huerto.UNIDADES_COSECHA}
     resultado = {'fecha_resumen': hoy, 'inicio_semana': lunes, 'ganancia_cuadrilla': bool(ids)}
     for nombre, periodo in periodos.items():
@@ -313,7 +330,7 @@ def resumen_trabajador(trabajador, hoy=None):
              'cantidad': cantidad, 'cantidad_texto': format(cantidad.normalize(), 'f'),
              'aportes': periodo['aportes'][unidad], 'aportes_texto': format(periodo['aportes'][unidad].normalize(), 'f')}
             for unidad, cantidad in sorted(periodo['produccion'].items())]
-        for campo in ('ganancia', 'provisional', 'pendientes', 'colectiva_pendiente', 'registros'):
+        for campo in ('ganancia', 'provisional', 'pendientes', 'colectiva_pendiente', 'sin_bines', 'con_bines', 'registros'):
             resultado[campo + '_' + nombre] = periodo[campo]
     resultado['ganancia_semana'] = periodos['semana']['ganancia']
     resultado['actividad_hoy'] = 'Con entregas hoy' if periodos['hoy']['registros'] else 'Sin entregas hoy'

@@ -5,9 +5,9 @@
     <div class="estados-jornada"><span id="conexionVisible" class="estado-jornada">Comprobando conexión</span><span id="preparacionVisible" class="estado-jornada" role="status" aria-live="polite">Comprobando disponibilidad sin conexión</span></div>
     <div class="px-3 pb-2"><button type="button" id="reintentarModoOffline" class="btn btn-sm btn-outline-success w-100" hidden>Reintentar preparación con conexión</button></div>
     <details id="entregasPendientes" class="pendientes-compactos">
-        <summary><span><i class="bi bi-cloud-arrow-up me-2" aria-hidden="true"></i>Entregas pendientes</span><span class="contador-pendientes" id="contadorPendientes">0</span></summary>
+        <summary><span><i class="bi bi-cloud-arrow-up me-2" aria-hidden="true"></i><span class="cola-titulo">Operaciones pendientes</span><span class="cola-activa">Sincronizando…</span></span><span class="contador-pendientes" id="contadorPendientes">0</span></summary>
         <ul id="listaPendientes" class="list-group mt-2"></ul>
-        <p id="sinPendientes" class="small text-muted mb-0">No hay entregas por sincronizar.</p>
+        <p id="sinPendientes" class="small text-muted mb-0">No hay operaciones por sincronizar.</p>
     </details>
     {% if administrador_agrokodit and not offline_publica %}
     <div class="px-3 pb-2">

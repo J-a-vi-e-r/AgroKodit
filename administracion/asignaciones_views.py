@@ -45,6 +45,8 @@ def asignar(request, rut):
                 messages.success(request, 'Asignación confirmada: {} · {}. Su historial se conserva.'.format(
                     grupo.nombre, grupo.cuartel.nombre))
                 return redirect(reverse('recursos_humanos') + '?asignacion=pendientes')
+        # Solo al volver a mostrar el formulario hacen falta las demás opciones.
+        formulario.cargar_opciones(request.user)
     return render(request, 'administracion/asignar_cuadrilla_rrhh.html', {
         'gestion_personal': True, 'trabajador': trabajador, 'formulario': formulario,
         'hay_cuadrillas': bool(formulario.grupos)}, status=status)

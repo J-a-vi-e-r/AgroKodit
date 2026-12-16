@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{% static 'administracion/css/estilos.css' %}?v=tema-neutro-2">
     <link rel="stylesheet" href="{% static 'administracion/css/movil.css' %}?v=tema-neutro-2">
     <link rel="stylesheet" href="{% static 'administracion/css/tema.css' %}?v=tema-neutro-2">
-    {% if user.is_authenticated and not offline_publica %}<link rel="stylesheet" href="{% static 'administracion/css/aviso_uso_datos.css' %}">{% endif %}
+    {% if user.is_authenticated and not offline_publica %}<link rel="stylesheet" href="{% static 'administracion/css/aviso_uso_datos.css' %}?v=contacto-1">{% endif %}
     {% if administrador_agrokodit or gestion_personal %}<link rel="stylesheet" href="{% static 'administracion/css/gestion.css' %}?v={% if administrador_agrokodit %}menu-admin-9{% else %}personal-1{% endif %}">{% endif %}
     {% if administrador_agrokodit or gestion_personal or user.trabajador.cargo.strip|lower == 'planillera/o' or offline_publica and not offline_qr %}<link rel="stylesheet" href="{% static 'administracion/css/identidad.css' %}?v=identidad-1">{% endif %}
     {% block estilos_pagina %}{% endblock %}
@@ -202,6 +202,8 @@
             {% include 'administracion/aviso_uso_datos.html' with version=aviso_version %}
         {% elif request.session.aviso_uso_pendiente %}
             {% include 'administracion/aviso_uso_datos.html' with version=request.session.aviso_uso_pendiente %}
+        {% elif request.session.recordatorio_contacto == 'pendiente' and request.resolver_match.url_name != 'mi_perfil' %}
+            {% include 'administracion/aviso_contacto.html' %}
         {% endif %}
     {% endif %}
     {% block contenido %} {% endblock %}
@@ -217,11 +219,11 @@
     {% endblock %}
 {% endif %}
 
-{% if user.is_authenticated and not offline_publica %}{% if aviso_version or request.session.aviso_uso_pendiente %}<script defer src="{% static 'administracion/js/aviso_uso_datos.js' %}"></script>{% endif %}{% endif %}
+{% if user.is_authenticated and not offline_publica %}{% if aviso_version or request.session.aviso_uso_pendiente or request.session.recordatorio_contacto == 'pendiente' %}<script defer src="{% static 'administracion/js/aviso_uso_datos.js' %}?v=contacto-1"></script>{% endif %}{% endif %}
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 {% if administrador_agrokodit %}<script src="{% static 'administracion/js/confirmar_eliminacion.js' %}?v=huertos-4"></script>{% endif %}
-{% if request.resolver_match.url_name == 'planillera' or offline_publica and not offline_qr %}<script src="{% static 'administracion/js/interfaz_movil.js' %}"></script>{% endif %}
+{% if request.resolver_match.url_name == 'planillera' or offline_publica and not offline_qr %}<script src="{% static 'administracion/js/interfaz_movil.js' %}?v=foco-1"></script>{% endif %}
 <script src="{% static 'administracion/js/mi_qr.js' %}?v=qr-r2"></script>
-<script src="{% static 'administracion/js/navegacion.js' %}?v=campo-1"></script>
+<script src="{% static 'administracion/js/navegacion.js' %}?v=campo-2"></script>
 </body>
 </html>

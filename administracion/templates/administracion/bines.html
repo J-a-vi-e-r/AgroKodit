@@ -1,0 +1,17 @@
+<section id="capturaBinLocal" class="card agro-superficie p-3" hidden>
+    <label for="grupoBinLocal" class="form-label">Cuadrilla preparada</label>
+    <select class="form-select" id="grupoBinLocal"></select>
+    <p class="my-3" id="lugarBinLocal"></p>
+    <button class="btn btn-success btn-lg" type="button" id="nuevoBinLocal" disabled>Registrar bin completado</button>
+</section>
+<p role="status" class="mt-2" id="estadoBin"></p>
+<p class="small" id="pendientesBin" aria-live="polite"></p>
+<dialog id="revisionBin" aria-labelledby="tituloBin" aria-describedby="detalleBin" class="bg-body text-body border rounded-4 shadow p-4">
+    <h2 id="tituloBin" class="h5">Registrar 1 bin completado</h2>
+    <strong id="nombreBin"></strong>
+    <p id="detalleBin"></p>
+    <div class="d-flex flex-wrap justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" id="cancelarBin" autofocus>Cancelar</button>
+        <button type="button" class="btn btn-success" id="aceptarBin">Confirmar registro</button>
+    </div>
+</dialog>

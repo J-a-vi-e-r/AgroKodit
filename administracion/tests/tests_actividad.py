@@ -206,7 +206,7 @@ class ActividadTests(TransactionTestCase):
         )
         for _ in range(2):
             self.assertEqual(self.client.post(url, datos).status_code, 200)
-        self.assertEqual(Evento.objects.get(accion="cierre").responsable, str(self.usuario.pk))
+        self.assertEqual(Evento.objects.get(accion="cierre").responsable, str(self.responsable.pk))
         self.assertEqual(Evento.objects.filter(accion="validar_pdf").count(), 1)
         self.client.force_login(self.admin)
         pdf = reverse("reporte_jornada_pdf", args=[self.jornada.pk])

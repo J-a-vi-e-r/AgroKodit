@@ -9,7 +9,7 @@ from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 
 from .models import Cuadrilla, Cuartel, Huerto, MiembroCuadrilla, Trabajador
-from .permisos import es_planillera, es_recursos_humanos, es_administrador_mongo, autorizacion_fresca
+from .permisos import es_recursos_humanos, es_administrador_mongo, autorizacion_fresca
 from .personal import pendiente_de_asignacion
 
 NO_PENDIENTE = 'Solo puedes asignar temporeros activos pendientes y sin cuadrilla. Actualiza la lista.'
@@ -29,18 +29,26 @@ def validar_pendiente(trabajador):
         raise ValidationError(NO_PENDIENTE)
 
 
-def cuadrillas_elegibles(usuario):
+def cuadrillas_elegibles(usuario, *, seleccion=None):
     exigir_rrhh(usuario)
     # RR. HH. gestiona personal global; no existe una relación de propiedad por
     # cuartel para este rol. Reutilizar las condiciones del modelo, sin inventarla.
     consulta = Cuadrilla.objects.order_by('nombre').prefetch_related(
-        'cuartel__huerto__predio', 'planillera__trabajador')
+        'cuartel__huerto', 'planillera__trabajador')
+    if seleccion is not None:
+        try:
+            clave = forms.UUIDField().clean(seleccion)
+        except ValidationError:
+            return []
+        consulta = consulta.filter(pk=clave)
     elegibles = []
     for grupo in consulta:
         try:
-            grupo.full_clean(validate_unique=False)
-            if not es_planillera(grupo.planillera):
+            # Las dos FK obligatorias ya se resolvieron por lote. Cuadrilla.clean()
+            # sigue validando la modalidad, el cargo y la cuenta activa.
+            if not grupo.cuartel or not grupo.planillera:
                 continue
+            grupo.full_clean(exclude=('cuartel', 'planillera'), validate_unique=False)
         except (ValidationError, User.DoesNotExist, Cuartel.DoesNotExist, Huerto.DoesNotExist):
             continue
         elegibles.append(grupo)
@@ -55,7 +63,11 @@ class AsignarCuadrillaForm(forms.Form):
 
     def __init__(self, *args, usuario, **kwargs):
         super().__init__(*args, **kwargs)
-        self.grupos = {str(g.pk): g for g in cuadrillas_elegibles(usuario)}
+        seleccion = (self.data.get('cuadrilla') or '') if self.is_bound else None
+        self.cargar_opciones(usuario, seleccion)
+
+    def cargar_opciones(self, usuario, seleccion=None):
+        self.grupos = {str(g.pk): g for g in cuadrillas_elegibles(usuario, seleccion=seleccion)}
         self.fields['cuadrilla'].choices = [('', 'Selecciona una cuadrilla')] + [
             (clave, '{} · {} · {}'.format(g.nombre, g.cuartel.nombre, g.get_modalidad_pago_display()))
             for clave, g in self.grupos.items()]
@@ -152,7 +164,10 @@ def asignar_pendiente(*, usuario, rut, datos):
         if connection.vendor == 'djongo':
             _asignar_mongo(actual, trabajador, grupo)
         else:
-            with transaction.atomic():
+            atomic = transaction.atomic
+            if connection.vendor == 'mongodb':
+                from django_mongodb_backend.transaction import atomic
+            with atomic():
                 # Condición explícita; no trasladar a alguien asignado entre solicitudes.
                 if Trabajador.objects.filter(pk=rut, cuartel_asignado__isnull=True).update(
                         cuartel_asignado_id=grupo.cuartel_id) != 1:

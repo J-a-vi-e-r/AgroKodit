@@ -46,6 +46,23 @@ class JefeCuadrillaTests(TestCase):
         self.url = reverse("jefe_cuadrilla")
         self.client.force_login(self.jefe)
 
+    def test_paneles_sin_lecturas_repetidas_de_geografia(self):
+        from unittest.mock import patch
+        from pymongo.collection import Collection
+        from ..models import Cuartel, Predio, Huerto
+
+        for cuenta, ruta in [(self.jefe, "jefe_cuadrilla"), (self.usuario, "planillera")]:
+            with self.subTest(ruta=ruta):
+                self.client.force_login(cuenta)
+                with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as consultas:
+                    respuesta = self.client.get(reverse(ruta), {"cuadrilla": self.cuadrilla.pk})
+                self.assertEqual(respuesta.context["cuadrilla_actual"].pk, self.cuadrilla.pk)
+                self.assertContains(respuesta, self.huerto.predio.nombre)
+                tablas = [llamada.args[0].name for llamada in consultas.call_args_list]
+                self.assertIn(Cuadrilla._meta.db_table, tablas)
+                for modelo in (Cuartel, Huerto, Predio):
+                    self.assertLessEqual(tablas.count(modelo._meta.db_table), 0 if ruta == "jefe_cuadrilla" else 1)
+
     def entrega(self, **cambios):
         datos = dict(
             usuario=self.usuario,
