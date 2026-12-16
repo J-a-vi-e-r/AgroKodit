@@ -1,5 +1,7 @@
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import PermissionDenied
+from django.db.models.signals import m2m_changed, post_save
+from django.dispatch import receiver
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
@@ -16,12 +18,20 @@ class _LecturaPeticion:
     def __init__(self, request):
         self.request = request
         self.activa = True
-        self.decisiones, self.grupos, self.miembros = {}, {}, {}
+        self.decisiones, self.miembros = {}, {}
 
     def limpiar(self):
         self.decisiones.clear()
-        self.grupos.clear()
         self.miembros.clear()
+
+    def invalidar(self):
+        self.limpiar()
+        # También se almacena en Django la ausencia de una relación uno a uno.
+        actor = getattr(self.request, 'user', None)
+        if isinstance(actor, User):
+            relacion = User._meta.get_field('trabajador')
+            if relacion.is_cached(actor):
+                relacion.delete_cached_value(actor)
 
     def cerrar(self):
         self.limpiar()
@@ -70,32 +80,31 @@ def autorizacion_fresca(servicio):
         finally:
             _lectura_actual.reset(token)
             if anterior is not None:
-                anterior.limpiar()
+                anterior.invalidar()
     return ejecutar
 
 
-def _grupos_administrativos(alias):
-    return list(Group.objects.using(alias).filter(name=GRUPO_ADMINISTRADOR).values_list('pk', flat=True))
-
-
-def _grupos_lectura(alias):
+@receiver(m2m_changed, sender=User.groups.through)
+@receiver(post_save, sender=Group)
+@receiver(post_save, sender=User)
+@receiver(post_save, sender='administracion.Trabajador')
+def _invalidar_identidad(sender, *, action=None, update_fields=None, **kwargs):
     estado = _estado_lectura()
-    if estado is None:
-        return _grupos_administrativos(alias)
-    if alias not in estado.grupos:
-        estado.grupos[alias] = tuple(_grupos_administrativos(alias))
-    return estado.grupos[alias]
+    if estado is None or (action and action.startswith('pre_')):
+        return
+    if sender is User and update_fields == {'last_login'}:
+        return
+    estado.invalidar()
 
 
 def ids_administradores(alias='default'):
-    """Pertenencias explícitas; dos consultas frescas fuera de HTTP, lote compartido dentro."""
+    """Pertenencias explícitas; incluye cuentas inactivas para protegerlas en los listados."""
     estado = _estado_lectura()
     if estado is not None and alias in estado.miembros:
         return list(estado.miembros[alias])
-    grupos = _grupos_lectura(alias)
-    if not grupos:
-        return []
-    miembros = list(User.groups.through.objects.using(alias).filter(group_id__in=grupos).values_list('user_id', flat=True))
+    miembros = list(User.groups.through.objects.using(alias).filter(
+        group__name=GRUPO_ADMINISTRADOR,
+    ).values_list('user_id', flat=True))
     if estado is not None:
         estado.miembros[alias] = tuple(miembros)
     return miembros
@@ -106,11 +115,11 @@ def es_administrador(usuario):
     if not isinstance(usuario, User) or not usuario.is_authenticated or not usuario.is_active or usuario.pk is None:
         return False
     alias = usuario._state.db or 'default'
-    if not User.objects.using(alias).filter(pk=usuario.pk, is_active__in=[True]).exists():
-        return False
-    grupos = _grupos_administrativos(alias)
-    return bool(grupos and User.groups.through.objects.using(alias).filter(
-        user_id=usuario.pk, group_id__in=grupos).exists())
+    # Un agregado con dos enlaces. Se revalida la cuenta incluso si Django
+    # conserva una instancia anterior a la desactivación.
+    return User.groups.through.objects.using(alias).filter(
+        user_id=usuario.pk, user__is_active__in=[True], group__name=GRUPO_ADMINISTRADOR,
+    ).exists()
 
 
 def _estado_para_usuario(usuario):
@@ -133,15 +142,7 @@ def es_administrador_lectura(usuario):
     alias = usuario._state.db or 'default'
     clave = (alias, usuario.pk)
     if clave not in estado.decisiones:
-        activo = User.objects.using(alias).filter(pk=usuario.pk, is_active__in=[True]).exists()
-        grupos = _grupos_lectura(alias) if activo else ()
-        if not grupos:
-            permitido = False
-        elif alias in estado.miembros:
-            permitido = usuario.pk in estado.miembros[alias]
-        else:
-            permitido = User.groups.through.objects.using(alias).filter(user_id=usuario.pk, group_id__in=grupos).exists()
-        estado.decisiones[clave] = permitido
+        estado.decisiones[clave] = es_administrador(usuario)
     return estado.decisiones[clave]
 
 

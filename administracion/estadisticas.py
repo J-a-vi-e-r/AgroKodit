@@ -18,7 +18,7 @@ from .models import (Asistencia, BinCuadrilla, Cuadrilla, Cuartel, Huerto,
 from .panel_jefe import elegible
 from .permisos import exigir_administrador_lectura
 from .personal import personal_visible
-from .resumen_temporero import fecha_entrega, filtro_fechas
+from .resumen_temporero import con_jornadas, fecha_entrega, filtro_fechas
 from .servicios_cuadrillas import repartir_pesos
 
 
@@ -41,14 +41,19 @@ def intervalo(params, hoy):
     return inicio, fin
 
 
-def marcas(persona, inicio, fin, hoy):
+def marcas(persona, inicio, fin, hoy, *, grupos_leidos=None):
     filas = list(Asistencia.objects.filter(trabajador=persona, fecha__range=(inicio, fin))
                  .values('fecha', 'estado', 'cuadrilla_id'))
     actual = None
     if fin == hoy:
         actual = MiembroCuadrilla.objects.filter(trabajador=persona).values_list('cuadrilla_id', flat=True).first()
     ids = {m['cuadrilla_id'] for m in filas}
-    grupos = Cuadrilla.objects.in_bulk(ids | ({actual} if actual else set()))
+    if actual:
+        ids.add(actual)
+    grupos = dict(grupos_leidos or {})
+    faltantes = ids - grupos.keys()
+    if faltantes:
+        grupos.update(Cuadrilla.objects.in_bulk(faltantes))
     if (actual in grupos and elegible(persona, persona.usuario, grupos[actual])
             and not any(m['fecha'] == hoy and m['cuadrilla_id'] == actual for m in filas)
             and not JornadaCuadrilla.objects.filter(cuadrilla_id=actual, fecha=hoy, cerrada_en__isnull=False).exists()):
@@ -102,7 +107,7 @@ def ganancias_diarias(filas, incompletas):
     return dict(dias)
 
 
-def produccion(nivel, objeto, inicio, fin, *, incluir_tarifa=False):
+def produccion(nivel, objeto, inicio, fin, *, incluir_tarifa=False, incluir_ubicacion=True, grupos_leidos=None):
     personal = nivel == 'personal'
     vigentes = JornadaCuadrilla.objects.filter(fecha__gte=inicio, fecha__lte=fin)
     ids = list(vigentes.values_list('pk', flat=True))
@@ -114,13 +119,20 @@ def produccion(nivel, objeto, inicio, fin, *, incluir_tarifa=False):
         consulta = consulta.filter(cuartel_id__in=ubicaciones)
     elif nivel == 'cuartel':
         consulta = consulta.filter(cuartel=objeto)
-    registros = list(consulta.only('fecha', 'registrada_en', 'cantidad', 'unidad_aplicada',
-                                   'tarifa_aplicada', 'cuartel', 'jornada_cuadrilla'))
-    claves = {r.jornada_cuadrilla_id for r in registros if r.jornada_cuadrilla_id}
-    jornadas = JornadaCuadrilla.objects.in_bulk(claves)
-    cuarteles = Cuartel.objects.in_bulk({r.cuartel_id for r in registros if r.cuartel_id})
+    consulta = consulta.only('fecha', 'registrada_en', 'cantidad', 'unidad_aplicada',
+                             'tarifa_aplicada', 'cuartel', 'jornada_cuadrilla')
+    if personal:
+        registros, jornadas = con_jornadas(consulta)
+    else:
+        registros = list(consulta)
+        jornadas = JornadaCuadrilla.objects.in_bulk({r.jornada_cuadrilla_id for r in registros if r.jornada_cuadrilla_id})
+    cuarteles = {}
+    if not personal or incluir_ubicacion:
+        cuarteles = Cuartel.objects.in_bulk({r.cuartel_id for r in registros if r.cuartel_id})
     huertos = Huerto.objects.in_bulk({c.huerto_id for c in cuarteles.values()}) if nivel == 'general' else {}
     grupos = Cuadrilla.objects.in_bulk({j.cuadrilla_id for j in jornadas.values()}) if nivel in ('personal','cuartel') else {}
+    if grupos_leidos is not None:
+        grupos_leidos.update(grupos)
     colectivas = {k for k, j in jornadas.items() if j.modalidad_pago == 'COLECTIVO_BIN'}
     bases = {} if incluir_tarifa else None
     reparto = participaciones(colectivas, objeto.pk, bases) if personal else {}

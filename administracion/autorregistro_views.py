@@ -74,7 +74,7 @@ def registro(request):
                     'si no puedes, vuelve a usar tu código o contacta a Recursos Humanos.')
                 status = 503
             else:
-                messages.success(request, '✓ Creado: Cuenta creada. Inicia sesión con tu RUT. Recursos Humanos asignará tu lugar de trabajo.')
+                messages.success(request, 'Cuenta creada. Inicia sesión con tu RUT. Recursos Humanos asignará tu lugar de trabajo.')
                 respuesta = redirect('login')
                 respuesta['Cache-Control'] = 'no-store, private'
                 respuesta['Referrer-Policy'] = 'no-referrer'

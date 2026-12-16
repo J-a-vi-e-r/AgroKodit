@@ -25,17 +25,17 @@ html.sesion-verificando .sesion-aviso { inset: 30vh 1rem auto; margin: auto; pad
 #avisoPlazo button:focus-visible, #accesoBloqueado a:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
 html.acceso-cerrado body > :not(#accesoBloqueado) { display: none !important; }
 html.acceso-cerrado body { overflow: auto !important; display: block !important; }
-html.acceso-cerrado #accesoBloqueado { margin: 15vh auto 1rem; width: min(28rem, 92vw); position: relative; z-index: 3000; }
+html.acceso-cerrado #accesoBloqueado { margin: max(1rem, 12dvh) auto 1rem; text-align: center; overflow-wrap: anywhere; width: min(28rem, 92vw); position: relative; z-index: 3000; }
 html.acceso-cerrado #accesoBloqueado, html.acceso-cerrado #accesoBloqueado * { visibility: visible !important; }
 #accesoBloqueado h1 { font-size: 1.55rem; color: inherit; }
 [data-bs-theme="dark"] #avisoPlazo, [data-bs-theme="dark"] #accesoBloqueado { background: #083936; color: #f0fff6; }
 [data-bs-theme="dark"] #avisoPlazo button, [data-bs-theme="dark"] #accesoBloqueado a { background: #c3ed99; color: #09332b; }
 </style>
-<script src="{% static 'administracion/js/plazo.js' %}?v=r2"
+<script src="{% static 'administracion/js/plazo.js' %}?v=salida-1"
  data-publica="{{ offline_publica|yesno:'si,no' }}" data-marca="{{ request.session.marca_acceso }}"
  data-fin="{{ request.session.limite_absoluto }}" data-recordada="{{ request.session.recordada|yesno:'si,no' }}"
  data-login-actual="{% if request.resolver_match.url_name == 'login' %}si{% endif %}"
  data-login="{% url 'login' %}" data-logout="{% url 'logout' %}"></script>
-<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-6" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
+<script defer src="{% static 'administracion/js/sesion.js' %}?v=sesion-7" data-estado="{% url 'sesion_estado' %}" data-login="{% url 'login' %}" data-entregas="{% url 'offline_pantalla' %}" data-qr="{% url 'mi_qr_publico' %}"></script>
 <link rel="icon" type="image/png" href="{% static 'administracion/pwa/icon-192.png' %}">
 <script defer src="{% static 'administracion/pwa/registro.js' %}?v=arranque-1" data-service-worker="{% url 'pwa_service_worker' %}"></script>

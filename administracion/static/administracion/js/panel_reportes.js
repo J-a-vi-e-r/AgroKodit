@@ -31,6 +31,7 @@
 
     function ocupado(valor) {
         for (const b of raiz.querySelectorAll('.rp-acciones button:not([type=reset]),#reintentar')) b.disabled = valor;
+        aviso.classList.toggle('en-proceso', valor);
         salida.setAttribute('aria-busy',String(valor));
     }
     function invalidar() {
@@ -60,7 +61,7 @@
         if (admin) {
             detalle.disabled = !$('#cuadrilla').value;
             if (detalle.disabled) $('[value=resumido]').checked = true;
-            $('#requisito').textContent = detalle.disabled ? 'Para el detalle, selecciona una cuadrilla.' : '';
+            $('#requisito').textContent = detalle.disabled ? 'Selecciona una cuadrilla para habilitar el informe detallado.' : '';
             $('#ambito').textContent = detalle.disabled ? 'Consulta el nivel más específico seleccionado.' :
                 'Se consulta la cuadrilla completa, incluso si cambió de ubicación.';
         }
@@ -140,7 +141,7 @@
     if ($('#regreso')?.pathname === '/planillera/' && origen.get('origen') === 'planilla') {
         const volver = new URL($('#regreso').href);
         volver.search = new URLSearchParams({pestana:'registros',fecha:desde.value,
-            grupo:origen.get('cuadrilla') || '',cuadrilla:origen.get('bines') || ''});
+            grupo:origen.get('cuadrilla') || '',cuadrilla:origen.get('cuadrilla') || origen.get('bines') || ''});
         $('#regreso').href=volver.href;
     } else if ($('#regreso') && origen.has('cuadrilla') && $('#cuadrilla')?.value && origen.has('seccion')) {
         const volver = new URL($('#regreso').href);
@@ -191,7 +192,9 @@
             salida.hidden = true;
             $('#espera').hidden = true;
         }
-        aviso.textContent = uso ? 'Preparando el PDF…' : 'Consultando resultados…';
+        aviso.textContent = uso ? 'Generando PDF…' : 'Consultando resultados…';
+        if (aviso.getBoundingClientRect().top >= window.innerHeight || aviso.getBoundingClientRect().bottom < 0)
+            aviso.scrollIntoView({block:'nearest'});
         try {
             const headers = uso ? {'X-Documento':uso,'X-Consulta':ultimo.firma} : {};
             const ruta = uso ? raiz.dataset.pdf : raiz.dataset.consulta;

@@ -135,7 +135,7 @@ class SesionesTests(TestCase):
             self.client.get(reverse("sesion_estado")).json()["cuenta"],
             str(self.cuentas["Temporero/a"].pk),
         )
-        self.assertContains(self.client.get(reverse("inicio")), "sesion.js?v=sesion-6")
+        self.assertContains(self.client.get(reverse("inicio")), "sesion.js?v=sesion-7")
 
     def test_cambio_de_cuenta_se_refleja_en_estado_sin_usar_id_enviado(self):
         self.entrar()
@@ -174,3 +174,66 @@ class SesionesTests(TestCase):
         self.assertNotContains(respuesta, 'id="miCodigoQR"')
         Trabajador.objects.create(rut="99999999-9", usuario=usuario, cargo="Cargo no reconocido")
         self.assertContains(self.client.get(reverse("inicio")), "Necesitamos revisar tu cuenta")
+
+    def test_contacto_cinco_roles_privacidad_y_perfil(self):
+        from ..perfil import VERSION_AVISO
+        for cargo in self.cuentas:
+            with self.subTest(cargo=cargo):
+                self.client = Client()
+                panel = self.entrar(cargo).url
+                primera = self.client.get(panel, follow=True)
+                self.assertContains(primera, 'id="avisoUsoDatos"')
+                self.assertNotContains(primera, "Completar mi perfil")
+                self.client.post(reverse("cerrar_aviso_datos"), {"version": VERSION_AVISO})
+                segunda = self.client.get(panel, follow=True)
+                self.assertContains(segunda, 'href="/mi-perfil/#datos-contacto"', count=1)
+                self.assertContains(segunda, "Más tarde")
+                perfil = self.client.get(reverse("mi_perfil"))
+                self.assertNotContains(perfil, "Completar mi perfil")
+                self.assertContains(perfil, 'id="datos-contacto"')
+                self.assertNotContains(self.client.get("/pwa/entregas/"), "Completar mi perfil")
+
+    def test_contacto_guardar_y_posponer_hasta_nuevo_login(self):
+        from ..perfil import VERSION_AVISO
+        self.entrar(recordar=True)
+        self.client.post(reverse("cerrar_aviso_datos"), {"version": VERSION_AVISO})
+        for datos, visible in [({"email": "prueba@example.invalid"}, False),
+                               ({"telefono": "987654321"}, False),
+                               ({"telefono_emergencia": "987654321"}, True)]:
+            self.assertEqual(self.client.post(reverse("mi_perfil"), datos).status_code, 302)
+            self.assertEqual("Completar mi perfil" in self.client.get("/").content.decode(), visible)
+            self.client.logout()
+            self.entrar()
+            self.assertEqual("Completar mi perfil" in self.client.get("/").content.decode(), visible)
+        url = reverse("posponer_contacto")
+        limite = self.client.session["limite_absoluto"]
+        self.assertEqual(self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json(), {"cerrado": True})
+        self.assertEqual(self.client.session["limite_absoluto"], limite)
+        self.client.post(reverse("mi_perfil"), {"telefono": "  "})
+        self.assertNotContains(self.client.get("/"), "Completar mi perfil")
+        self.client.logout()
+        self.entrar()
+        self.assertContains(self.client.get("/"), "Completar mi perfil")
+
+    def test_contacto_solo_post_autenticado_con_csrf(self):
+        url = reverse("posponer_contacto")
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.entrar()
+        self.assertEqual(self.client.get(url).status_code, 405)
+        seguro = Client(enforce_csrf_checks=True)
+        seguro.force_login(self.cuentas["Temporero/a"])
+        self.assertEqual(seguro.post(url).status_code, 403)
+        self.assertEqual(self.client.post(url).status_code, 302)
+
+    def test_contacto_comparte_lectura_con_privacidad(self):
+        from unittest.mock import patch
+        from ..perfil import DatosCuenta, VERSION_AVISO, preparar_aviso
+
+        request = RequestFactory().post("/")
+        request.session = {}
+        with patch.object(DatosCuenta.objects, "filter") as consulta:
+            consulta.return_value.values_list.return_value.first.return_value = (VERSION_AVISO, "  ")
+            preparar_aviso(request, self.cuentas["Admin"])
+            consulta.assert_called_once_with(usuario_id=self.cuentas["Admin"].pk)
+            consulta.return_value.values_list.assert_called_once_with("version_aviso_presentado", "telefono")
+        self.assertEqual(request.session, {"recordatorio_contacto": "pendiente"})

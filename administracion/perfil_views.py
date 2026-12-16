@@ -33,6 +33,8 @@ def mi_perfil(request):
                 formulario.add_error(None, 'No pudimos confirmar el guardado. Consulta tu perfil antes de reintentar.')
                 estado = 503
             else:
+                perfil.actualizar_recordatorio(
+                    request, formulario.cleaned_data['email'], formulario.cleaned_data['telefono'])
                 messages.success(request, 'Datos de contacto guardados.')
                 return redirect('mi_perfil')
         else:
@@ -40,6 +42,18 @@ def mi_perfil(request):
     return render(request, 'administracion/mi_perfil.html', {'formulario': formulario,
         'aviso_version': perfil.VERSION_AVISO if not datos or datos.version_aviso_presentado != perfil.VERSION_AVISO else '',
         'nombre_cuenta': cuenta.get_full_name() or 'Mi cuenta'}, status=estado)
+
+
+@never_cache
+@login_required
+@require_POST
+@sensitive_post_parameters()
+def posponer_contacto(request):
+    if request.session.get('recordatorio_contacto') == 'pendiente':
+        request.session['recordatorio_contacto'] = 'pospuesto'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'cerrado': True})
+    return redirect('inicio')
 
 
 @never_cache

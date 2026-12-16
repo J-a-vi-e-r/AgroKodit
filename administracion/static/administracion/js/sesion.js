@@ -3,8 +3,8 @@
     'use strict';
     const script = document.currentScript;
     const urls = {...script.dataset};
-    if (window.AgroSesion?.version === 'sesion-6') return;
-    let pendiente = null, consultaActual = null, aviso, ultimaCuenta, navegando = false, relojAviso;
+    if (window.AgroSesion?.version === 'sesion-7') return;
+    let pendiente = null, consultaActual = null, aviso, ultimaCuenta, navegando = false;
     let ultimaValidacion = -Infinity, siguienteIntento = 0, fallos = 0, ultimoError = '';
     const VIGENCIA_LECTURA = 30000, registros = [];
     const privada = () => document.body.dataset.cuentaActiva === 'si';
@@ -44,7 +44,7 @@
         if (registros.length > 20) registros.shift();
     }
     function ocultar() { document.documentElement.classList.add('sesion-verificando'); }
-    function retirarAviso() { clearTimeout(relojAviso); aviso?.remove(); aviso = null; }
+    function retirarAviso() { aviso?.remove(); aviso = null; }
     document.addEventListener('agro-bloqueo', () => { navegando = true; suspender(); });
     function mostrar() {
         const revisada = bloqueada();
@@ -60,7 +60,7 @@
             icono.setAttribute('aria-hidden', 'true');
             const parrafo = document.createElement('p');
             const boton = document.createElement('button'); boton.type = 'button';
-            boton.textContent = 'Reintentar'; boton.addEventListener('click', () => comprobar({forzar: true, motivo: 'manual'}));
+            boton.textContent = 'Verificar sesión'; boton.addEventListener('click', () => comprobar({forzar: true, motivo: 'manual'}));
             aviso.append(icono, parrafo, boton); document.body.append(aviso);
         }
         if (aviso.querySelector('p').textContent !== texto) aviso.querySelector('p').textContent = texto;
@@ -70,10 +70,12 @@
         aviso.classList.toggle('sesion-aviso-error', fallo);
     }
     function indicarConsulta(manual = false) {
-        clearTimeout(relojAviso);
         if (bloqueada() || manual) informar('Comprobando sesión…');
-        else relojAviso = setTimeout(() => { if (pendiente && !navegando && !document.hidden) informar('Comprobando conexión…'); }, 2500);
     }
+    // Una respuesta de entregas acredita conectividad, nunca sustituye validar la sesión.
+    document.addEventListener('agro-servidor-disponible', () => {
+        if (consultaActual) consultaActual.huboRespuesta = true;
+    });
     function login() {
         if (navegando || (window.PlazoAgro && !PlazoAgro.vigente())) return;
         if (location.pathname === new URL(urls.login, location.origin).pathname) { mostrar(); return; }
@@ -95,9 +97,9 @@
         const destino = new URL(ruta, location.origin).href;
         if (document.dispatchEvent(new CustomEvent('agrokodit-sesion-offline', {cancelable: true, detail: {destino}}))) location.replace(destino);
     }
-    window.AgroSesion = {version: 'sesion-6', iniciarSesion: login,
+    window.AgroSesion = {version: 'sesion-7', iniciarSesion: login,
         // Solo códigos y tiempos de esta página: sin cuenta, URL, tokens ni contenido.
-        diagnostico: () => ({version: 'sesion-6', navegacion: tipoNavegacion(),
+        diagnostico: () => ({version: 'sesion-7', navegacion: tipoNavegacion(),
             online: navigator.onLine, oculta: document.hidden, enCurso: Boolean(pendiente),
             eventos: registros.map(r => ({...r}))}), errorConservacion: () => {
         navegando = false;
@@ -130,13 +132,13 @@
         // Es un calendario de sondeos, no autorización ni ampliación de sesión.
         // Cada operación sigue validándose en Django. Una restauración y el
         // reintento manual no aceptan una lectura anterior como validación.
-        if (!forzar && Date.now() < siguienteIntento) {
+        if (!forzar && !bloqueada() && Date.now() < siguienteIntento) {
             if (ultimoError) informar(ultimoError, true);
             return;
         }
         if (!forzar && !restaurada && !bloqueada() && Date.now() - ultimaValidacion < VIGENCIA_LECTURA) return;
         if (document.hidden) return;
-        retirarAviso();
+        if (forzar || bloqueada()) retirarAviso();
         indicarConsulta(forzar);
         const consulta = {controlador: new AbortController(), cancelada: false, timeout: false};
         consultaActual = consulta;
@@ -176,6 +178,7 @@
                     return;
                 }
                 ultimaValidacion = Date.now(); fallos = 0; siguienteIntento = 0; ultimoError = '';
+                document.dispatchEvent(new Event('agro-servidor-disponible'));
                 registrar(motivo, 'CORRECTO', inicio, http, servidor);
                 ultimaCuenta = dato.cuenta; mostrar();
             } catch (error) {
@@ -189,7 +192,13 @@
                     const ruta = offline();
                     if (ruta && !navigator.onLine) conservarYSalirOffline(ruta);
                     else {
-                        ultimoError = codigo === 'TIEMPO_AGOTADO' ? 'La comprobación tardó demasiado. Revisa la conexión y reintenta.' :
+                        const temporal = ['TIEMPO_AGOTADO', 'RED_NO_DISPONIBLE'].includes(codigo);
+                        if (temporal && !forzar && !bloqueada() && !revisionPendiente) {
+                            if (!consulta.huboRespuesta) document.dispatchEvent(new Event('agro-conexion-incierta'));
+                            // El primer fallo transitorio no requiere intervención.
+                            if (fallos === 1) return;
+                        }
+                        ultimoError = codigo === 'TIEMPO_AGOTADO' ? 'No se pudo verificar tu sesión a tiempo. Revisa la conexión.' :
                         codigo.startsWith('HTTP_') ? 'El servidor no pudo comprobar la sesión. Reintenta en un momento.' :
                         ['RESPUESTA_NO_JSON', 'RESPUESTA_INVALIDA', 'JSON_INVALIDO', 'REDIRECCION', 'DESTINO_INVALIDO'].includes(codigo) ?
                         'El servidor devolvió una respuesta inesperada. Reintenta y revisa la conexión si continúa.' :
@@ -201,7 +210,7 @@
                 else mostrar();
             } finally {
                 if (consulta.cancelada) registrar(motivo, 'SUSPENDIDA_AL_OCULTAR', inicio, http, servidor);
-                clearTimeout(reloj); clearTimeout(relojAviso); pendiente = null; consultaActual = null;
+                clearTimeout(reloj); pendiente = null; consultaActual = null;
             }
         })();
         return pendiente;
@@ -210,7 +219,6 @@
         if (!consultaActual) return;
         consultaActual.cancelada = true; consultaActual.controlador.abort();
         retirarAviso();
-        if (ultimoError) informar(ultimoError, true);
     }
     document.addEventListener('DOMContentLoaded', () => {
         // Notificar el login/logout confirmado por la página de destino,

@@ -12,13 +12,13 @@
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones del temporero">
     <a href="{% url 'inicio' %}" data-panel-enlace="resumen" data-panel-grupo="temporero" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>Mi jornada</a>
     <a href="{% url 'mi_qr' %}" data-panel-enlace="qr" data-panel-grupo="temporero" {% if request.resolver_match.url_name == 'mi_qr' or offline_qr %}aria-current="page"{% endif %}>Mi QR</a>
-    <a href="{% url 'historial_temporero' %}" {% if request.resolver_match.url_name == 'historial_temporero' %}aria-current="page"{% endif %}>Mi actividad</a>
+    <a data-consulta="Cargando mi actividad…" href="{% url 'historial_temporero' %}" {% if request.resolver_match.url_name == 'historial_temporero' %}aria-current="page"{% endif %}>Mi actividad</a>
 </nav>
 {% elif user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe/a de cuadrilla' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe de cuadrilla/a' or user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'jefe de cuadrilla' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones del jefe de cuadrilla">
-    <a href="{% url 'jefe_cuadrilla' %}?seccion=resumen" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
-    <a href="{% url 'jefe_cuadrilla' %}?seccion=integrantes" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
-    <a href="{% url 'jefe_cuadrilla' %}?seccion=registros" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=resumen{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="resumen" data-panel-grupo="jefe">Resumen</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=integrantes{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="integrantes" data-panel-grupo="jefe">Integrantes</a>
+    <a href="{% url 'jefe_cuadrilla' %}?seccion=registros{% include 'administracion/contexto_jefe.html' %}" data-panel-enlace="registros" data-panel-grupo="jefe">Registros</a>
 </nav>
 {% elif user.is_authenticated and not administrador_agrokodit and user.trabajador.cargo.strip|lower == 'recursos humanos' %}
 <nav class="secciones-navbar d-none d-lg-flex" aria-label="Secciones de Recursos Humanos">

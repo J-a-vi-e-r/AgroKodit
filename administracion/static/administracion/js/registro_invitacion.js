@@ -8,6 +8,28 @@
         const campo = document.getElementById('id_codigo');
         const formulario = document.getElementById('registroInvitacion');
         const previa = document.getElementById('comprobarInvitacion');
+        const clave = formulario?.elements.password1, repetir = formulario?.elements.password2;
+        if (clave && repetir) {
+            const aviso = document.createElement('p');
+            aviso.className = 'text-danger small mt-1';
+            aviso.id = 'errorRepeticion';
+            aviso.setAttribute('role', 'alert');
+            (repetir.closest('.input-group') || repetir).after(aviso);
+            repetir.setAttribute('aria-describedby', [repetir.getAttribute('aria-describedby'), aviso.id].filter(Boolean).join(' '));
+            function comparar(escritura = false) {
+                const parcial = escritura && clave.value.startsWith(repetir.value);
+                const distinto = !parcial && repetir.value && clave.value !== repetir.value;
+                aviso.textContent = distinto ? 'Las contraseñas no coinciden.' : '';
+                repetir.setCustomValidity(aviso.textContent);
+                repetir.setAttribute('aria-invalid', distinto ? 'true' : 'false');
+                return !distinto;
+            }
+            for (const entrada of [clave, repetir]) entrada.addEventListener('input', () => comparar(true));
+            repetir.addEventListener('blur', () => comparar());
+            formulario.addEventListener('submit', evento => {
+                if (!comparar()) { evento.preventDefault(); repetir.focus(); }
+            });
+        }
         if (campo && /^[A-Za-z0-9_-]{43}$/.test(codigo)) campo.value = codigo;
         codigo = '';
         const panel = document.getElementById('entradaCodigoInvitacion');
@@ -46,7 +68,8 @@
         const limpiar = () => {
             invalidar(); salir();
             if (campo) campo.value = '';
-            formulario?.querySelectorAll('input[type="password"]').forEach(elemento => { elemento.value = ''; });
+            if (clave) clave.value = '';
+            if (repetir) { repetir.value = ''; repetir.setCustomValidity(''); }
             if (campo) campo.type = 'password';
             mostrar?.setAttribute('aria-pressed', 'false');
             mostrar?.setAttribute('aria-label', 'Mostrar código de invitación');

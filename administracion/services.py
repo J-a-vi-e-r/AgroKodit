@@ -7,8 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction, connection
 from django.utils import timezone
 
-from .forms import trabajadores_cosecha
-from .models import Huerto, RegistroCosecha
+from .models import Cuadrilla, Huerto, RegistroCosecha, Trabajador
 from .permisos import es_planillera
 from .control_entregas import intervalo_minimo, reservar_entrega, reservar_entrega_historica, liberar_reserva
 
@@ -18,9 +17,33 @@ def identificador_offline(valor):
     return str(valor) if isinstance(valor, ObjectId) else valor
 
 
+def trabajador_para_entrega(usuario, qr, rut=None, *, con_ubicacion=False):
+    # Equivalente al catálogo para una sola identidad. Leer de nuevo al escribir.
+    from .servicios_cuadrillas import miembro_actual
+    consulta = Trabajador.objects.filter(
+        usuario__is_active=True, cargo__in=('Temporero/a', 'Temporero', 'TEMPORERO'),
+        **({'qr_uuid': qr} if qr else {'pk': rut}),
+    )
+    if con_ubicacion:
+        consulta = consulta.select_related('cuartel_asignado__huerto')
+    trabajador = consulta.first()
+    if not trabajador or not trabajador.cuartel_asignado_id:
+        return trabajador, None
+    miembro = miembro_actual(trabajador)
+    cuartel = trabajador.cuartel_asignado_id
+    if miembro:
+        permitido = miembro.cuadrilla.planillera_id == usuario.pk and miembro.cuadrilla.cuartel_id == cuartel
+    else:
+        permitido = (Trabajador.objects.filter(usuario_id=usuario.pk, cuartel_asignado_id=cuartel).exists()
+                     or Cuadrilla.objects.filter(planillera_id=usuario.pk, cuartel_id=cuartel).exists())
+    if not permitido:
+        raise PermissionDenied('El trabajador no pertenece a una cuadrilla o cuartel autorizado para esta planillera.')
+    return trabajador, miembro
+
+
 def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=None, trabajador_qr=None, registrada_offline_en=None, instantanea_offline=None, fecha_operativa=None):
     from .trazabilidad import comprobar_esquema
-    from .servicios_cuadrillas import miembro_actual, validar_cuadrilla, obtener_jornada, reservar_jornada
+    from .servicios_cuadrillas import validar_cuadrilla, obtener_jornada, reservar_jornada
     if not es_planillera(usuario):
         raise PermissionDenied('Solo Planillera/o puede registrar cosechas.')
     comprobar_esquema()
@@ -36,10 +59,7 @@ def registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=No
     from .tarifas_automaticas import comprobar_estructura
     comprobar_estructura()
     qr = forms.UUIDField(required=False).clean(trabajador_qr)
-    trabajador = trabajadores_cosecha().filter(**({'qr_uuid': qr} if qr else {'pk': trabajador_rut})).first()
-    if trabajador and trabajador.cuartel_asignado_id and not trabajadores_cosecha(usuario).filter(pk=trabajador.pk).exists():
-        raise PermissionDenied('El trabajador no pertenece a una cuadrilla o cuartel autorizado para esta planillera.')
-    miembro = miembro_actual(trabajador) if trabajador else None
+    trabajador, miembro = trabajador_para_entrega(usuario, qr, trabajador_rut)
     if miembro:
         cuadrilla = miembro.cuadrilla
         validar_cuadrilla(usuario, cuadrilla)
@@ -79,17 +99,16 @@ def _registrar_cosecha(*, usuario, trabajador_rut=None, cantidad, entrega_uuid=N
 
     if anterior is not None:
         return comprobar_reintento(anterior)
-    from .tarifas_automaticas import comprobar_estructura
-    comprobar_estructura()
-    trabajador = trabajadores_cosecha().filter(**({'qr_uuid': qr} if qr else {'pk': trabajador_rut})).first()
+    # Volver a leer la asignación y el precio tras reservar la jornada.
+    trabajador, miembro = trabajador_para_entrega(usuario, qr, trabajador_rut, con_ubicacion=historica)
     if trabajador is None:
         raise ValidationError('Selecciona un trabajador activo de cosecha.')
     if trabajador_rut is not None and trabajador.pk != trabajador_rut:
         raise ValidationError('El QR no corresponde al trabajador seleccionado.')
     if trabajador.cuartel_asignado_id is None:
         raise ValidationError('El trabajador no tiene un cuartel asignado.')
-    if not trabajadores_cosecha(usuario).filter(pk=trabajador.pk).exists():
-        raise PermissionDenied('El trabajador no pertenece a una cuadrilla o cuartel autorizado para esta planillera.')
+    if (miembro.cuadrilla_id if miembro else None) != (jornada.cuadrilla_id if jornada else None):
+        raise ValidationError('Cambió la cuadrilla del trabajador. Revisa la entrega.')
     cuartel = trabajador.cuartel_asignado
     huerto = cuartel.huerto
     if huerto.tipo_unidad not in dict(Huerto.UNIDADES_COSECHA) or huerto.tarifa_pago < 0:

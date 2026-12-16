@@ -1,7 +1,7 @@
 .actividad { color: var(--app-texto); padding-bottom: 2rem; }
 .actividad form {
     display: grid;
-    grid-template-columns: repeat(2,minmax(0,1fr)) minmax(0,1.35fr) repeat(2,minmax(0,1fr)) auto;
+    grid-template-columns: repeat(3,minmax(0,1fr));
     align-items: end;
     gap: .85rem;
     padding: 1.1rem;
@@ -77,3 +77,7 @@
     .historial-actividad summary > span:last-of-type { grid-area: 2 / 2; font-size: .92rem; }
     .historial-actividad nav span { order: -1; width: 100%; text-align: center; }
 }
+.historial-actividad summary :is(strong,small) { display: block; overflow-wrap: anywhere; line-height: 1.45; }
+.historial-actividad time { font-variant-numeric: tabular-nums; }
+.detalle-actividad { overflow-wrap: anywhere; }
+@media(max-width: 575px) { .actividad form { grid-template-columns: minmax(0,1fr); } }

@@ -22,10 +22,10 @@
             <div class="d-flex gap-2 flex-wrap">
                 <button class="btn btn-success agro-boton" value="guardar">Guardar</button>
                 <button type="button" class="btn agro-boton btn-outline-secondary" id="cancelarNota">Cancelar</button>
-                {% if obs.nota.texto %}<button class="btn agro-boton btn-outline-danger ms-auto" formnovalidate value="retirar">Retirar</button>{% endif %}
+                <button class="btn agro-boton btn-outline-danger ms-auto" formnovalidate value="retirar" {% if not obs.nota.texto %}hidden{% endif %}>Retirar</button>
             </div>
         </form>
-        <script src="{% static 'administracion/js/observaciones.js' %}" defer></script>
+        <script src="{% static 'administracion/js/observaciones.js' %}?v=nota-2" defer></script>
         {% else %}<span class="small"><i class="bi bi-lock" aria-hidden="true"></i> {% if obs.cerrada %}Jornada cerrada · {% endif %}Solo lectura</span>{% endif %}
         <div role="status" tabindex="-1" class="mt-2" id="estadoNota"></div>
     </div>

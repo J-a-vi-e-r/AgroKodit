@@ -1,7 +1,7 @@
 """Bines y aportes separados del pago individual; sin JOIN ni agregaciones SQL."""
 import uuid
 from collections import defaultdict
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 
 from django import forms
 from django.contrib.auth.models import User
@@ -24,7 +24,7 @@ def miembro_actual(trabajador):
     return MiembroCuadrilla.objects.filter(trabajador_id=trabajador.pk).first()
 
 
-def _datos_modalidad(cuadrilla, jornada):
+def modalidad_asignada(cuadrilla, jornada):
     modalidad = jornada.modalidad_pago if jornada else cuadrilla.modalidad_pago
     if modalidad == 'COLECTIVO_BIN':
         return {'tipo_unidad': 'CAPACHO', 'unidad': 'Capachos (aporte a cuadrilla)', 'aporte': True,
@@ -36,7 +36,7 @@ def datos_modalidad(trabajador):
     miembro = miembro_actual(trabajador)
     if miembro:
         cuadrilla = miembro.cuadrilla
-        return _datos_modalidad(cuadrilla, obtener_jornada(cuadrilla))
+        return modalidad_asignada(cuadrilla, obtener_jornada(cuadrilla))
     return {}
 
 
@@ -56,22 +56,25 @@ def disponibilidad(usuario, trabajador, fecha=None):
     return miembro, obtener_jornada(miembro.cuadrilla, fecha) if miembro else None
 
 
-def datos_modalidad_lote(trabajadores, usuario):
+def asignaciones_lote(trabajadores, fecha=None):
     ids = [trabajador.pk for trabajador in trabajadores]
     if not ids:
         return {}
     miembros = list(MiembroCuadrilla.objects.filter(trabajador_id__in=ids).prefetch_related('cuadrilla'))
-    fecha = timezone.localdate().isoformat()
+    fecha = (fecha or timezone.localdate()).isoformat()
     claves = {miembro.cuadrilla_id: uuid.uuid5(miembro.cuadrilla_id, fecha) for miembro in miembros}
     jornadas = {jornada.pk: jornada for jornada in JornadaCuadrilla.objects.filter(pk__in=list(claves.values()))}
+    return {m.trabajador_id: (m, jornadas.get(claves[m.cuadrilla_id])) for m in miembros}
+
+
+def datos_modalidad_lote(trabajadores, usuario):
     cuarteles = {t.pk: t.cuartel_asignado_id for t in trabajadores}
     salida = {}
-    for miembro in miembros:
+    for miembro, jornada in asignaciones_lote(trabajadores).values():
         grupo = miembro.cuadrilla
-        jornada = jornadas.get(claves[grupo.pk])
         disponible = (grupo.planillera_id == usuario.pk and grupo.cuartel_id == cuarteles[miembro.trabajador_id]
                       and not (jornada and jornada.cerrada_en))
-        salida[miembro.trabajador_id] = _datos_modalidad(grupo, jornada) if disponible else None
+        salida[miembro.trabajador_id] = modalidad_asignada(grupo, jornada) if disponible else None
     return salida
 
 
@@ -123,7 +126,18 @@ def validar_fecha_operativa(fecha, instante):
         raise ValidationError('Cambió la fecha de la jornada. Revisa la operación antes de registrar.')
 
 
-def registrar_bin(*, usuario, cuadrilla_id, entrega_uuid, fecha_operativa=None):
+def control_bin(grupo, modalidad, sal):
+    from django.utils.crypto import salted_hmac
+    from .trazabilidad import ubicacion_capturada
+    import json
+    huerto = grupo.cuartel.huerto
+    datos = [sal, str(grupo.pk), ubicacion_capturada(grupo.cuartel), modalidad,
+             grupo.modalidad_pago, huerto.tipo_unidad, huerto.tarifa_pago if modalidad == 'COLECTIVO_BIN' else 0]
+    return salted_hmac('agrokodit.bin.v1', json.dumps(datos, sort_keys=True), algorithm='sha256').hexdigest()
+
+
+@autorizacion_fresca
+def registrar_bin(*, usuario, cuadrilla_id, entrega_uuid, fecha_operativa=None, captura=None, control=None):
     if not es_planillera(usuario):
         raise PermissionDenied
     clave = forms.UUIDField().clean(entrega_uuid)
@@ -132,13 +146,23 @@ def registrar_bin(*, usuario, cuadrilla_id, entrega_uuid, fecha_operativa=None):
     if anterior:
         if anterior.planillera_id != usuario.pk or anterior.jornada.cuadrilla_id != cuadrilla_id:
             raise ValidationError('El UUID ya pertenece a otro bin.')
+        if captura and anterior.registrada_en != captura.replace(microsecond=captura.microsecond // 1000 * 1000):
+            raise ValidationError('El UUID ya identifica un bin con otra hora.')
         return anterior, False
     cuadrilla = cuadrillas_asignadas(usuario).filter(pk=cuadrilla_id).first()
     if cuadrilla is None:
         raise PermissionDenied('Cuadrilla no asignada.')
     huerto = validar_cuadrilla(usuario, cuadrilla)
-    ahora = timezone.now()
+    ahora = captura or timezone.now()
     validar_fecha_operativa(fecha_operativa, ahora)
+    if captura:
+        from django.utils.crypto import constant_time_compare
+        previa = obtener_jornada(cuadrilla, timezone.localdate(ahora))
+        if previa and previa.cerrada_en:
+            raise ValidationError(motivo_cierre(previa) + ' El bin se conserva para revisión.')
+        modalidad = previa.modalidad_pago if previa else cuadrilla.modalidad_pago
+        if not control or not constant_time_compare(control[0], control_bin(cuadrilla, modalidad, control[1])):
+            raise ValidationError('Cambió la ubicación, modalidad o tarifa. El bin requiere revisión.')
     jornada = obtener_jornada(cuadrilla, fecha=timezone.localdate(ahora), crear=True)
     validar_cuadrilla(usuario, cuadrilla, jornada)
     tarifa = huerto.tarifa_pago if jornada.modalidad_pago == 'COLECTIVO_BIN' else 0
@@ -156,7 +180,10 @@ def registrar_bin(*, usuario, cuadrilla_id, entrega_uuid, fecha_operativa=None):
             anterior = BinCuadrilla.objects.filter(pk=clave).first()
             if anterior is None or anterior.planillera_id != usuario.pk or anterior.jornada_id != jornada.pk:
                 raise
+            if captura and anterior.registrada_en != captura.replace(microsecond=captura.microsecond // 1000 * 1000):
+                raise ValidationError('El UUID ya identifica un bin con otra hora.')
             return anterior, False
+    actividad.registrar(usuario, 'jornadas', 'bin', clave, '1 bin · ' + timezone.localdate(ahora).strftime('%d/%m/%Y'))
     return registro, True
 
 
@@ -180,6 +207,20 @@ def trabajadores_de_aportes(claves):
         if trabajador.usuario_id in usuarios:
             relacion_usuario.set_cached_value(trabajador, usuarios[trabajador.usuario_id])
     return trabajadores
+
+
+def cargar_operaciones_jornadas(ids, *, con_personas):
+    """Agrupa los datos de las jornadas ya seleccionadas por el consumidor."""
+    registros, bines = defaultdict(list), defaultdict(list)
+    personas = {}
+    if ids:
+        for registro in RegistroCosecha.objects.filter(jornada_cuadrilla_id__in=ids):
+            registros[registro.jornada_cuadrilla_id].append(registro)
+        if con_personas:
+            personas = trabajadores_de_aportes({r.trabajador_id for grupo in registros.values() for r in grupo})
+        for bin_ in BinCuadrilla.objects.filter(jornada_id__in=ids).order_by('registrada_en'):
+            bines[bin_.jornada_id].append(bin_)
+    return registros, bines, personas
 
 
 def resumen_jornada(jornada, modalidad=None, *, lote=None):
@@ -227,11 +268,36 @@ def resumen_jornada(jornada, modalidad=None, *, lote=None):
             'estado': ('Confirmado' if cerrado else ('Provisional' if capachos and bines else 'Pendiente: faltan bines o aportes')) if colectiva else 'Pago individual por entregas; bines solo de producción'}
 
 
-def cerrar_jornada(*, usuario, cuadrilla_id, confirmado, preparar_reporte=None, fecha_operativa=None):
-    cuadrilla_id = forms.UUIDField().clean(cuadrilla_id)
-    cuadrilla = cuadrillas_asignadas(usuario).filter(pk=cuadrilla_id).first()
-    if cuadrilla is None:
+def cuadrillas_cierre(usuario):
+    from .panel_jefe import cuadrillas_del_jefe
+    from .permisos import es_administrador
+    if es_administrador(usuario):
+        return Cuadrilla.objects.order_by('nombre')
+    return cuadrillas_del_jefe(usuario)
+
+
+def responsable_cierre(usuario, cuadrilla_id):
+    if not usuario.is_authenticated or not usuario.is_active:
         raise PermissionDenied
+    cuenta = User.objects.filter(pk=usuario.pk, is_active=True).first()
+    if not cuenta:
+        raise PermissionDenied
+    grupo = cuadrillas_cierre(cuenta).filter(pk=cuadrilla_id).first()
+    if grupo is None:
+        raise PermissionDenied
+    return cuenta, grupo
+
+
+def elegible_cierre(resumen):
+    if resumen['colectiva']:
+        return bool(resumen['cantidad_bines'] and resumen['capachos'])
+    return bool(resumen['cantidad_entregas'] or resumen['cantidad_bines'])
+
+
+@autorizacion_fresca
+def cerrar_jornada(*, usuario, cuadrilla_id, confirmado, preparar_reporte=None, fecha_operativa=None, motivo=''):
+    cuadrilla_id = forms.UUIDField().clean(cuadrilla_id)
+    usuario, cuadrilla = responsable_cierre(usuario, cuadrilla_id)
     if confirmado is not True:
         raise ValidationError('Debes confirmar que todos los bines y aportes de la jornada están registrados.')
     ahora = timezone.now()
@@ -242,20 +308,18 @@ def cerrar_jornada(*, usuario, cuadrilla_id, confirmado, preparar_reporte=None, 
     if jornada.cerrada_en:
         return jornada
     with reservar_jornada(jornada):
-        resumen = resumen_jornada(jornada)
-        if not resumen['cantidad_bines'] or (resumen['colectiva'] and not resumen['capachos']):
-            raise ValidationError('Faltan bines o aportes. El reparto permanece pendiente.')
-        momento_cierre = timezone.now()
-        # Sin callback, el cierre actual no consulta ni necesita el modelo de reportes.
-        atomic = nullcontext
         from . import observaciones
-        if preparar_reporte is not None or observaciones.activas():
-            # BSON conserva milisegundos: la copia y el cierre deben compartir esa precisión.
-            momento_cierre = momento_cierre.replace(microsecond=(momento_cierre.microsecond // 1000) * 1000)
-            atomic = transaction.atomic
-            if connection.vendor == 'mongodb':
-                from django_mongodb_backend.transaction import atomic
+        atomic = transaction.atomic
+        if connection.vendor == 'mongodb':
+            from django_mongodb_backend.transaction import atomic
         with atomic():
+            usuario, jornada.cuadrilla = responsable_cierre(usuario, cuadrilla_id)
+            resumen = resumen_jornada(jornada)
+            if not elegible_cierre(resumen):
+                raise ValidationError('Producción insuficiente para cerrar. Revisa los aportes y bines.')
+            momento_cierre = timezone.now()
+            validar_fecha_operativa(jornada.fecha.isoformat(), momento_cierre)
+            momento_cierre = momento_cierre.replace(microsecond=(momento_cierre.microsecond // 1000) * 1000)
             if observaciones.activas():
                 observaciones.sellar(jornada, usuario, momento_cierre)
             if preparar_reporte is not None:
@@ -263,7 +327,7 @@ def cerrar_jornada(*, usuario, cuadrilla_id, confirmado, preparar_reporte=None, 
             if JornadaCuadrilla.objects.filter(pk=jornada.pk, cerrada_en__isnull=True).update(
                     cerrada_en=momento_cierre, cerrada_por_id=usuario.pk) != 1:
                 raise ValidationError('La jornada cambió durante el cierre.')
-    actividad.registrar(usuario, 'jornadas', 'cierre', jornada.pk)
+    actividad.registrar(usuario, 'jornadas', 'cierre', jornada.pk, motivo)
     jornada.refresh_from_db()
     return jornada
 
@@ -282,7 +346,7 @@ def guardar_cuadrilla(*, usuario, datos, instancia=None):
     # Revalidar también aquí: el formulario no sustituye los permisos del servicio.
     exigir_administrador(usuario)
     from .forms import CuadrillaForm
-    formulario = CuadrillaForm(datos, instancia=instancia)
+    formulario = CuadrillaForm(datos, instancia=instancia, solo_validar=True)
     if not formulario.is_valid():
         raise ValidationError([str(error) for errores in formulario.errors.values() for error in errores])
     valores = formulario.cleaned_data
@@ -346,17 +410,17 @@ def guardar_cuadrilla(*, usuario, datos, instancia=None):
                 asignacion.save()
             elif asignacion:
                 asignacion.delete()
-        actuales = {miembro.trabajador_id: miembro for miembro in MiembroCuadrilla.objects.filter(cuadrilla_id=cuadrilla.pk)}
-        for trabajador in elegidos:
-            if trabajador.pk not in actuales:
-                MiembroCuadrilla.objects.create(trabajador=trabajador, cuadrilla=cuadrilla)
-        # Solo quitar vínculos actuales: nunca tocar entregas, jornadas, UUID ni tarifas.
-        for rut, miembro in actuales.items():
-            if rut not in ids:
-                miembro.delete()
+        actuales = set(MiembroCuadrilla.objects.filter(cuadrilla_id=cuadrilla.pk).values_list('trabajador_id', flat=True))
+        nuevos = [MiembroCuadrilla(trabajador=t, cuadrilla=cuadrilla) for t in elegidos if t.pk not in actuales]
+        if nuevos:
+            MiembroCuadrilla.objects.bulk_create(nuevos)
+        # Solo vínculos de esta cuadrilla, sin tocar el historial.
+        bajas = actuales - set(ids)
+        if bajas:
+            MiembroCuadrilla.objects.filter(cuadrilla_id=cuadrilla.pk, trabajador_id__in=list(bajas)).delete()
     if actividad.activa():
         if set(actuales) != set(ids):
-            cambios.append(f'Integrantes: +{len(set(ids) - actuales.keys())}, −{len(actuales.keys() - set(ids))}')
+            cambios.append(f'Integrantes: +{len(set(ids) - actuales)}, −{len(actuales - set(ids))}')
         if instancia is None or cambios:
             actividad.registrar(usuario, 'cuadrillas', 'crear' if instancia is None else 'editar',
                                 cuadrilla.pk, ' · '.join(cambios))

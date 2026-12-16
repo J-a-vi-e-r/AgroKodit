@@ -551,3 +551,8 @@
     .personal-qr-ui #tarjetaQR h1,
     .personal-qr-ui #tarjetaQR .text-muted { color: black !important; }
 }
+.inicio-admin-tarjeta .card-body { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.inicio-admin-tarjeta .inicio-admin-tarifa { margin-top: auto; font-variant-numeric: tabular-nums; }
+.gestion-pagina :is(.card-body, .form-select, fieldset) { min-width: 0; }
+.gestion-pagina :is(h2,h3,h4,.card-title,.invalid-feedback) { overflow-wrap: anywhere; }
+.gestion-pagina .invalid-feedback { line-height: 1.4; }

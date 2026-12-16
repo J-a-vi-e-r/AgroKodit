@@ -109,3 +109,14 @@
     --bs-btn-hover-bg: var(--app-error);
     --bs-btn-active-bg: var(--app-error);
 }
+.marcas span { white-space: nowrap; min-height: 44px; }
+.marcas input:focus-visible + span { outline: 3px solid var(--app-acento); outline-offset: 2px; }
+@media(max-width: 480px) {
+    .fila-asistencia .marcas { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .fila-asistencia .marcas span { flex-direction: column; padding: .3rem 0; font-size: .875rem; line-height: 1.2; }
+}
+#observacion :is(#lecturaNota,#estadoNota) { overflow-wrap: anywhere; }
+#observacion #cuentaNota { font-variant-numeric: tabular-nums; color: var(--app-secundario); }
+#observacion textarea { scroll-margin-block: 6rem; }
+#confirmarCierres .form-check-input { border-color: var(--app-secundario); }
+#confirmarCierres .form-check-input:checked { background-color: var(--bs-success); border-color: var(--bs-success); }

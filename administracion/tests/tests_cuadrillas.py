@@ -26,6 +26,18 @@ from ..servicios_cuadrillas import (
 )
 
 
+def jefe_cierre(caso):
+    from ..models import AsignacionJefeCuadrilla
+
+    asignacion = AsignacionJefeCuadrilla.objects.filter(cuadrilla=caso.cuadrilla).first()
+    if asignacion:
+        return asignacion.jefe
+    cuenta = User.objects.create_user(username='cierre-' + str(caso.cuadrilla.pk), first_name='Responsable local')
+    Trabajador.objects.create(usuario=cuenta, rut='9000000-9', cargo='Jefe de cuadrilla')
+    AsignacionJefeCuadrilla.objects.create(cuadrilla=caso.cuadrilla, jefe=cuenta)
+    return cuenta
+
+
 @override_settings(COSECHA_INTERVALO_SEGUNDOS=0)
 class CuadrillaTests(TestCase):
     def setUp(self):
@@ -47,6 +59,61 @@ class CuadrillaTests(TestCase):
         )
         MiembroCuadrilla.objects.create(trabajador=self.otro, cuadrilla=self.cuadrilla)
         self.client.force_login(self.usuario)
+
+    def test_busqueda_en_lote_y_equivalencia_qr(self):
+        from pymongo.collection import Collection
+
+        for i in range(10):
+            grupo = Cuadrilla.objects.create(
+                nombre=f"Grupo {i}", cuartel=self.cuadrilla.cuartel, planillera=self.usuario
+            )
+            persona = Trabajador.objects.create(
+                rut=f"18.000.00{i}-k",
+                usuario=User.objects.create_user(username=f"grupo{i}", first_name=f"Núñez {i}"),
+                cargo="Temporero/a", cuartel_asignado=grupo.cuartel,
+            )
+            MiembroCuadrilla.objects.create(trabajador=persona, cuadrilla=grupo)
+            obtener_jornada(grupo, crear=True)
+        with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as consultas:
+            filas = self.buscar("nunez")
+        self.assertEqual(len(filas), 10)
+        self.assertGreater(consultas.call_count, 0)
+        self.assertLessEqual(consultas.call_count, 20)
+        self.assertEqual([fila["cuadrilla_nombre"] for fila in filas], [f"Grupo {i}" for i in range(10)])
+        for consulta in ("18.000.009-K", "18000009k", "18 000 009 - k", "18000009-K"):
+            self.assertEqual(self.buscar(consulta), filas[-1:])
+        self.assertEqual(self.identificar(persona.qr_uuid).json(), filas[-1])
+        self.assertEqual(self.buscar("18000009"), [])
+
+    def buscar(self, consulta):
+        return self.client.post(reverse("buscar_trabajador_jornada"), {"consulta": consulta}).json()["trabajadores"]
+
+    def identificar(self, qr):
+        return self.client.get(reverse("identificar_qr"), {"identificador": qr})
+
+    def test_identificacion_revalida_alcance_y_estado(self):
+        persona = self.cosechador
+        self.assertEqual(self.identificar("invalido").status_code, 400)
+        self.assertEqual(self.identificar(uuid.uuid4()).status_code, 404)
+        otra = User.objects.create_user(username="segunda")
+        grupo = Cuadrilla.objects.create(nombre="Ajena", cuartel=self.cuadrilla.cuartel, planillera=otra)
+        MiembroCuadrilla.objects.filter(trabajador=persona).update(cuadrilla=grupo)
+        self.assertEqual(self.identificar(persona.qr_uuid).status_code, 404)
+        self.assertEqual(self.buscar(persona.pk), [])
+        self.assertEqual(self.buscar("Cosechador"), [])
+        MiembroCuadrilla.objects.filter(trabajador=persona).delete()
+        self.assertEqual(self.buscar(persona.pk), [self.identificar(persona.qr_uuid).json()])
+        self.assertIsNone(self.buscar(persona.pk)[0]["cuadrilla_id"])
+        persona.usuario.is_active = False
+        persona.usuario.save()
+        self.assertEqual(self.identificar(persona.qr_uuid).status_code, 404)
+        self.assertEqual(self.buscar(persona.pk), [])
+        persona.usuario.is_active = True
+        persona.usuario.save()
+        persona.cuartel_asignado = None
+        persona.save()
+        self.assertEqual(self.identificar(persona.qr_uuid).status_code, 404)
+        self.assertEqual(self.buscar(persona.pk), [])
 
     def aporte(self, trabajador=None, **cambios):
         datos = dict(
@@ -112,13 +179,13 @@ class CuadrillaTests(TestCase):
         self.bin()
         self.assertIn("Pendiente", self.resumen()["estado"])
         with self.assertRaises(ValidationError):
-            cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+            cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.aporte()
         with self.assertRaises(ValidationError):
-            cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=False)
-        jornada = cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+            cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=False)
+        jornada = cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertIsNotNone(jornada.cerrada_en)
-        self.assertEqual(jornada.cerrada_por_id, self.usuario.pk)
+        self.assertEqual(jornada.cerrada_por_id, jefe_cierre(self).pk)
         self.assertEqual(self.resumen()["estado"], "Confirmado")
         with self.assertRaises(ValidationError):
             self.bin()
@@ -129,7 +196,7 @@ class CuadrillaTests(TestCase):
     def test_reintentos_de_bin_y_aporte_tras_cierre(self):
         aporte, _ = self.aporte()
         bin, _ = self.bin()
-        cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertFalse(self.aporte(entrega_uuid=aporte.entrega_uuid)[1])
         self.assertFalse(self.bin(entrega_uuid=bin.pk)[1])
         self.assertEqual(RegistroCosecha.objects.count(), 1)
@@ -159,7 +226,7 @@ class CuadrillaTests(TestCase):
             with self.assertRaises(ValidationError):
                 self.aporte()
             with self.assertRaises(ValidationError):
-                cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+                cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertIsNone(JornadaCuadrilla.objects.get(pk=jornada.pk).bloqueo)
 
     @override_settings(COSECHA_INTERVALO_SEGUNDOS=30)
@@ -199,5 +266,5 @@ class CuadrillaTests(TestCase):
         self.cosechador.save()
         self.client.force_login(self.cosechador.usuario)
         self.assertEqual(self.client.get(reverse("inicio")).context["ganancia_hoy"], 0)
-        cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        cerrar_jornada(usuario=jefe_cierre(self), cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertEqual(self.client.get(reverse("inicio")).context["ganancia_hoy"], 10001)

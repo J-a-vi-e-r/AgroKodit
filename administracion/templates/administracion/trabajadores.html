@@ -26,7 +26,7 @@
         {% endfor %}
     {% endif %}
 
-    <form method="get" action="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}" id="filtrosPersonal" class="gestion-filtros agro-formulario personal-filtros">
+    <form method="get" action="{% if es_panel_rrhh %}{% url 'recursos_humanos' %}{% else %}{% url 'trabajadores' %}{% endif %}" id="filtrosPersonal" data-consulta="Buscando personal…" class="gestion-filtros agro-formulario personal-filtros">
         {% if not es_panel_rrhh %}
         <div class="gestion-filtro personal-busqueda">
             <label for="busquedaPersonal" class="form-label mb-0 fw-semibold">Nombre o RUT</label>
@@ -235,7 +235,7 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 
-                <form action="{% url 'editar_trabajador' trabajador.rut %}{% if consulta_personal %}?{{ consulta_personal }}{% endif %}" method="POST">
+                <form data-envio-creacion="tradicional" action="{% url 'editar_trabajador' trabajador.rut %}{% if consulta_personal %}?{{ consulta_personal }}{% endif %}" method="POST">
                     {% csrf_token %}
                     <div class="modal-body">
                         <div class="mb-3 text-start">

@@ -278,3 +278,158 @@ class OfflineTests(TestCase):
             vencida = self.client.post("/planillera/offline/preparar/")
         self.assertEqual(vencida.status_code, 401)
         self.assertFalse(RegistroCosecha.objects.exists())
+
+    def preparar_cuadrilla_individual(self):
+        from ..models import Cuadrilla, MiembroCuadrilla
+
+        grupo = Cuadrilla.objects.create(nombre="Prueba offline", planillera=self.usuario,
+                                        cuartel=self.cosechador.cuartel_asignado, modalidad_pago="INDIVIDUAL")
+        MiembroCuadrilla.objects.create(trabajador=self.cosechador, cuadrilla=grupo)
+        with patch("administracion.offline_views.timezone.now", return_value=self.ahora):
+            self.entrega["firma"] = self.client.post("/planillera/offline/preparar/").json()["firma"]
+        return grupo
+
+    def test_envio_individual_evitar_lecturas_repetidas(self):
+        from pymongo.collection import Collection
+        from ..models import MiembroCuadrilla, Cuartel, Huerto
+
+        self.preparar_cuadrilla_individual()
+        with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as lecturas:
+            self.assertEqual(self.enviar().status_code, 200)
+        tablas = [llamada.args[0].name for llamada in lecturas.call_args_list]
+        self.assertLessEqual(tablas.count(MiembroCuadrilla._meta.db_table), 3)
+        for modelo in (Cuartel, Huerto):
+            self.assertLessEqual(tablas.count(modelo._meta.db_table), 1)
+
+    def test_cambio_tarifa_tras_reserva_no_reutiliza_precio_inicial(self):
+        from contextlib import contextmanager
+        from ..servicios_cuadrillas import reservar_jornada
+
+        self.preparar_cuadrilla_individual()
+
+        @contextmanager
+        def cambiar_precio(jornada):
+            with reservar_jornada(jornada):
+                self.huerto.tarifa_pago += 100
+                self.huerto.save(update_fields=["tarifa_pago"])
+                yield
+
+        with patch("administracion.servicios_cuadrillas.reservar_jornada", cambiar_precio):
+            self.assertEqual(self.enviar().status_code, 409)
+        self.assertFalse(RegistroCosecha.objects.exists())
+
+    @override_settings(COSECHA_TRAZABILIDAD_ACTIVA=True, COSECHA_INTERVALO_SEGUNDOS=60)
+    def test_fallo_de_confirmacion_revierte_y_permite_reintento_firmado(self):
+        from ..models import JornadaCuadrilla, TrazabilidadCosecha
+
+        self.preparar_cuadrilla_individual()
+        with patch("administracion.trazabilidad.confirmar", side_effect=RuntimeError("ensayo")):
+            self.assertEqual(self.enviar().status_code, 500)
+        self.assertFalse(RegistroCosecha.objects.exists())
+        self.assertFalse(TrazabilidadCosecha.objects.exists())
+        self.assertIsNone(JornadaCuadrilla.objects.get().bloqueo)
+        self.cosechador.refresh_from_db()
+        self.assertIsNone(self.cosechador.ultima_entrega_uuid)
+        for creado in (True, False):
+            self.assertEqual(self.enviar().json(), {"confirmado": self.entrega["uuid"], "creado": creado})
+        self.assertEqual(RegistroCosecha.objects.count(), 1)
+        self.assertEqual(TrazabilidadCosecha.objects.get().estado, "CONFIRMADO")
+
+    def test_envio_firmado_no_recorre_todos_los_usuarios_activos(self):
+        from pymongo.collection import Collection
+
+        with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as lecturas:
+            self.assertEqual(self.enviar().status_code, 200)
+        tablas = [llamada.args[0].name for llamada in lecturas.call_args_list]
+        self.assertIn(RegistroCosecha._meta.db_table, tablas)
+        self.assertLessEqual(tablas.count("auth_user"), 2)
+
+    @override_settings(COSECHA_INTERVALO_SEGUNDOS=60)
+    def test_dos_capachos_legitimos_y_reintentos_conservan_tarifa(self):
+        precio = self.huerto.tarifa_pago
+        for segundos in (60, 121):
+            clave = str(uuid.uuid4())
+            datos = dict(uuid=clave, fecha=(self.ahora + timedelta(seconds=segundos)).isoformat())
+            self.assertEqual(self.enviar(**datos).json(), {"creado": True, "confirmado": clave})
+            self.assertEqual(self.enviar(**datos).json(), {"creado": False, "confirmado": clave})
+        self.huerto.tarifa_pago += 100
+        self.huerto.save()
+        self.assertEqual(self.enviar(**datos).json(), {"creado": False, "confirmado": clave})
+        self.assertEqual(list(RegistroCosecha.objects.values_list("tarifa_aplicada", flat=True)), [precio, precio])
+
+    def test_catalogo_acotado_con_cuadrillas_y_revalidacion_firmada(self):
+        from django.contrib.auth.models import User
+        from pymongo.collection import Collection
+
+        from ..models import Cuadrilla, MiembroCuadrilla, Trabajador
+        from ..servicios_cuadrillas import obtener_jornada
+
+        url = "/planillera/offline/preparar/"
+        for i in range(12):
+            grupo = Cuadrilla.objects.create(
+                nombre=f"Equipo {i}", cuartel=self.cosechador.cuartel_asignado,
+                planillera=self.usuario, modalidad_pago="INDIVIDUAL",
+            )
+            persona = Trabajador.objects.create(
+                rut=f"1900000{i}-2", usuario=User.objects.create_user(username=f"persona{i}"),
+                cargo="Temporero/a", cuartel_asignado=grupo.cuartel,
+            )
+            MiembroCuadrilla.objects.create(trabajador=persona, cuadrilla=grupo)
+            jornada = obtener_jornada(grupo, crear=True)
+
+        def preparar(**datos):
+            with patch.object(Collection, "aggregate", autospec=True, side_effect=Collection.aggregate) as lecturas:
+                respuesta = self.client.post(url, datos)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertGreater(lecturas.call_count, 0)
+            self.assertLessEqual(lecturas.call_count, 30)
+            return respuesta.json()
+
+        inicial = preparar()
+        self.assertEqual(len(inicial["jornada"]["trabajadores"]), 13)
+        self.assertTrue(preparar(firma=inicial["firma"])["sin_cambios"])
+        self.huerto.tarifa_pago += 1
+        self.huerto.save()
+        nuevo = preparar(firma=inicial["firma"])
+        self.assertEqual(nuevo["jornada"]["hasta"], inicial["jornada"]["hasta"])
+        self.assertNotEqual(nuevo["jornada"]["trabajadores"][0]["control"],
+                            inicial["jornada"]["trabajadores"][0]["control"])
+        jornada.cerrada_en = timezone.now()
+        jornada.save(update_fields=["cerrada_en"])
+        cerrado = preparar(firma=nuevo["firma"])
+        self.assertEqual(len(cerrado["jornada"]["trabajadores"]), 12)
+        self.assertNotIn(str(persona.qr_uuid), json.dumps(cerrado["jornada"]))
+
+    def test_actualizar_catalogo_revalida_asignacion_modalidad_y_cuenta(self):
+        from django.contrib.auth.models import User
+
+        from ..models import Cuadrilla, MiembroCuadrilla
+
+        url = "/planillera/offline/preparar/"
+        grupo = Cuadrilla.objects.create(
+            nombre="Grupo", cuartel=self.cosechador.cuartel_asignado,
+            planillera=self.usuario, modalidad_pago="INDIVIDUAL",
+        )
+        MiembroCuadrilla.objects.create(trabajador=self.cosechador, cuadrilla=grupo)
+
+        def actualizar(anterior):
+            return self.client.post(url, {"firma": anterior["firma"]}).json()
+
+        asignado = actualizar(self.paquete)
+        self.assertEqual(asignado["jornada"]["trabajadores"][0]["cuadrilla"], str(grupo.pk))
+        grupo.modalidad_pago = "COLECTIVO_BIN"
+        grupo.save()
+        self.huerto.tipo_unidad = "BIN"
+        self.huerto.save()
+        colectivo = actualizar(asignado)
+        self.assertEqual(colectivo["jornada"]["trabajadores"][0]["modalidad"], "COLECTIVO_BIN")
+        self.cosechador.usuario.is_active = False
+        self.cosechador.usuario.save()
+        self.assertEqual(actualizar(colectivo)["jornada"]["trabajadores"], [])
+        self.cosechador.usuario.is_active = True
+        self.cosechador.usuario.save()
+        grupo.planillera = User.objects.create_user(username="otra")
+        grupo.save()
+        revocado = actualizar(colectivo)["jornada"]
+        self.assertEqual(revocado["trabajadores"], [])
+        self.assertEqual(revocado["cuadrillas"], [])

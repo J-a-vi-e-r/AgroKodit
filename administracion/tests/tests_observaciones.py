@@ -119,11 +119,11 @@ class ObservacionesTests(TransactionTestCase):
             ]
 
         antes = foto()
-        token = r.preparar_revision(self.usuario, self.jornada.pk)[2]
+        token = r.preparar_revision(self.jefe, self.jornada.pk)[2]
         self.enviar(texto="Riego norte")
         self.assertEqual(foto(), antes)
         reporte = r.finalizar_con_reporte(
-            usuario=self.usuario,
+            usuario=self.jefe,
             jornada_id=self.jornada.pk,
             token=token,
             confirmado=True,
@@ -149,7 +149,7 @@ class ObservacionesTests(TransactionTestCase):
     def cerrar(self):
         from ..servicios_cuadrillas import cerrar_jornada
 
-        return cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        return cerrar_jornada(usuario=self.jefe, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
 
     def test_antigua(self):
         from ..observaciones import complemento
@@ -172,7 +172,7 @@ class ObservacionesTests(TransactionTestCase):
 
         with self.assertRaises(ValueError):
             cerrar_jornada(
-                usuario=self.usuario,
+                usuario=self.jefe,
                 cuadrilla_id=self.cuadrilla.pk,
                 confirmado=True,
                 preparar_reporte=fallo,

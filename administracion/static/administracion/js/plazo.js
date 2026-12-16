@@ -35,7 +35,7 @@
         return !cerrado && !!marca && acceso.fin > ahora() && !cookie(cerrojo + '=1') &&
             leer()?.id === marca && cookie(navegador + '=' + marca);
     }
-    function bloquear(motivo = 'Sesión bloqueada', revocar = true) {
+    function bloquear(motivo = 'Sesión bloqueada', revocar = true, salida = false) {
         if (cerrado) return;
         cerrado = true;
         if (revocar && marca) {
@@ -65,7 +65,22 @@
             document.body.append(panel);
             panel.firstChild.focus();
         }
-        if (document.body) pantalla();
+        if (salida) {
+            // El POST nativo lleva a login. Si se interrumpe, la vista sigue protegida.
+            const espera = document.createElement('main');
+            espera.id = 'accesoBloqueado';
+            espera.setAttribute('role', 'status');
+            espera.textContent = 'Cerrando sesión…';
+            document.body.append(espera);
+            const informar = () => {
+                if (!espera.isConnected) return;
+                espera.remove();
+                document.cookie = cerrojo + '=1' + opciones + '; Max-Age=90000';
+                pantalla();
+            };
+            window.addEventListener('pageshow', informar, {once:true});
+            setTimeout(informar, 12000);
+        } else if (document.body) pantalla();
         else document.addEventListener('DOMContentLoaded', pantalla, {once:true});
     }
     function revisar() {
@@ -97,8 +112,15 @@
     document.addEventListener('submit', evento => {
         if (!vigente()) { evento.preventDefault(); revisar(); return; }
         if (new URL(evento.target.action, location.href).pathname === datos.logout) {
+            if (!document.dispatchEvent(new Event('agro-antes-salir', {cancelable:true}))) {
+                evento.preventDefault();
+                return;
+            }
             if (!navigator.onLine) { evento.preventDefault(); bloquear(); }
-            else try { localStorage.removeItem(clave); } catch {}
+            else if (!evento.defaultPrevented) {
+                try { localStorage.removeItem(clave); } catch {}
+                bloquear('No se pudo confirmar el cierre de sesión', false, true);
+            }
         }
     }, true);
     for (const tipo of ['click','keydown']) document.addEventListener(tipo, evento => {

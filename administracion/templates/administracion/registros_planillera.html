@@ -4,6 +4,7 @@
             <h2 class="h5 fw-bold mb-0">Mis registros confirmados</h2>
             {% if mostrar_reportes %}<a class="btn btn-outline-success" id="informePropio" href="{% url 'panel_reportes' %}"><i class="bi bi-file-earmark-bar-graph"></i> Reportes</a>{% endif %}
         </div>
+        {% if reportes_preparados %}<a class="btn btn-link" href="{% url 'reportes_jornada' %}">Mis reportes de jornada</a>{% endif %}
         <p class="small text-muted mt-2">Solo operaciones con autoría acreditada. Las pendientes en este dispositivo aparecen por separado.</p>
         <div class="row g-2">
             <div class="col-md-4"><label for="diaOperativo">Fecha</label><div class="input-group">

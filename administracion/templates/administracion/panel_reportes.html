@@ -6,7 +6,7 @@
 {% if not admin %}<link rel="stylesheet" href="{% static 'administracion/css/identidad.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'administracion/css/reportes.css' %}">
 <script defer src="{% static 'administracion/js/calendario_operativo.js' %}"></script>
-<script defer src="{% static 'administracion/js/panel_reportes.js' %}?v=agenda"></script>
+<script defer src="{% static 'administracion/js/panel_reportes.js' %}?v=agenda-2"></script>
 {% endblock %}
 {% block contenido %}
 <main class="informes container" data-hoy="{{ hoy|date:'Y-m-d' }}" data-admin="{{ admin|yesno:'si,no' }}"
@@ -44,9 +44,9 @@
       <fieldset><legend><i class="bi bi-file-earmark-text"></i> Documento</legend>
         <div class="rp-tipos">
         <label><input type="radio" name="modalidad" value="resumido" checked> Resumido<small>Indicadores y totales</small></label>
-        <label><input type="radio" name="modalidad" value="detallado" aria-describedby="requisito"> Detallado<small>Puede ocupar varias páginas</small></label>
+        <label><input type="radio" name="modalidad" value="detallado" aria-describedby="requisito"> Detallado<small>Puede ocupar varias páginas</small><small id="requisito" aria-live="polite"></small></label>
         </div>
-        <small id="requisito"></small>
+
       </fieldset>
       <div class="rp-acciones"><button class="principal" type="submit"><i class="bi bi-search"></i> Consultar resultados</button>
       <button type="reset">Limpiar filtros</button></div>

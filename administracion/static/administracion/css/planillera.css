@@ -208,3 +208,9 @@ body.planillera-ui {
 @media (prefers-reduced-motion:reduce) {
     .planillera-ui .pendientes-compactos > summary::after { transition:none; }
 }
+.planillera-page #cuentaEntrega:empty { display: none; }
+#recuperacionJornada > .btn { width: 100%; margin-top: .65rem; min-height: 44px; text-decoration: none; }
+#recuperacionJornada > .btn-link { color: var(--app-acento); border: 1px solid var(--app-borde); }
+#revisionBin { width: min(27rem, 94vw); max-height: 90dvh; overflow: auto; overflow-wrap: anywhere; }
+#revisionBin::backdrop { background: rgb(4 25 20 / 60%); }
+#avisoJornada { max-width: calc(100vw - 2rem); margin-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }

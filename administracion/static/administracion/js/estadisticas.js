@@ -1,6 +1,7 @@
 (() => {
     'use strict';
     const {estadisticas: ruta, hoy} = document.currentScript.dataset;
+    const singular = {KG:'kilo', CAPACHO:'capacho', CAJA:'caja', BIN:'bin individual', BIN_GRUPO:'bin de cuadrilla'};
     const unidades = {KG:'Kilos', CAPACHO:'Capachos', CAJA:'Cajas', BIN:'Bines individuales', BIN_GRUPO:'Bines de cuadrilla'};
     const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
     const iso = d => d.toISOString().slice(0,10);
@@ -133,7 +134,10 @@
             const turno = peticion = new AbortController();
             const params = new URLSearchParams({nivel,id:clave,periodo,fin});
             if (periodo==='rango') params.set('inicio',inicio);
-            const estado = nodo('p','est-nota','Cargando…');
+            const estado = nodo('p','est-nota en-proceso','Consultando producción…');
+            if (asistencia) estado.textContent = 'Consultando asistencia…';
+            estado.setAttribute('role','status');
+            panel.setAttribute('aria-busy','true');
             estado.setAttribute('role','status');
             const foco = modal.classList.contains('show') && !tabs.contains(document.activeElement);
             if (foco) modal.focus({preventScroll:true});
@@ -156,9 +160,12 @@
                     && (foco || document.activeElement === document.body)) volver.focus({preventScroll:true});
             } catch (error) {
                 if (turno.signal.aborted) return;
+                estado.classList.remove('en-proceso');
                 estado.textContent = 'No se pudieron consultar los datos.';
                 panel.replaceChildren(estado, boton('Reintentar',cargar));
                 modal.focus({preventScroll:true});
+            } finally {
+                if (peticion === turno) panel.removeAttribute('aria-busy');
             }
         }
         function controles() {
@@ -318,7 +325,7 @@
         }
         function produccion() {
             const {filas,incompletas}=respuesta;
-            if (incompletas) panel.append(nodo('p','est-nota',incompletas+' entregas sin unidad o cantidad válida. Totales parciales.'));
+            if (incompletas) panel.append(nodo('p','est-nota',incompletas+(incompletas===1?' entrega':' entregas')+' sin unidad o cantidad válida. Totales parciales.'));
             if (nivel==='huerto'||nivel==='cuartel') panel.append(nodo('p','est-nota','Los bines de cuadrilla carecen de ubicación histórica y se consultan en el resumen general.'));
             if (!filas.length) {
                 panel.append(nodo('p','est-detalle',incompletas?'Sin cantidades comprobables.':'Sin entregas registradas en este periodo.'));
@@ -349,8 +356,10 @@
                     elegida=d;
                     const registros=porDia.get(d);
                     const parcial=incompleto(d);
+                    const cantidad=numero(suma(registros));
+                    const medida=cantidad==='1'?singular[unidad]:unidades[unidad].toLowerCase();
                     const valor=parcial&&!registros.length?'Sin información fiable':
-                        numero(suma(registros))+' '+unidades[unidad].toLowerCase()+(parcial?' conocidos':'');
+                        cantidad+' '+medida+(parcial?' (parcial)':'');
                     detalle.replaceChildren(nodo('h3','h6',largo(d)+' · '+valor));
                     if (!registros.length && !parcial) detalle.append(nodo('p','mb-0','Sin entregas registradas en esta unidad.'));
                     if (personal) resumenPersonal(detalle,d);
@@ -421,7 +430,12 @@
                 const rotulo=nodo('b','est-valor',texto);
                 if (parcial) pista.classList.add('est-incompleta');
                 pista.append(rotulo);
-                b.append(pista,nodo('span','',paso===1?corto(fechas[0]):corto(fechas[0])+' – '+corto(fechas.at(-1))));
+                // El título accesible y el detalle mantienen las fechas completas.
+                const dia = fecha => Number(fecha.slice(8));
+                const intervalo = fechas.length === 1 ? corto(fechas[0]) : dia(fechas[0]) + '–' + dia(fechas.at(-1));
+                const marca = nodo('span','est-fecha',intervalo);
+                marca.dataset.dia = dia(fechas[0]);
+                b.append(pista,marca);
                 lienzo.append(b);
                 puntos.push(!parcial?[(puntos.length+.5)*100/bloques.length,100-altura]:null);
                 if (fechas.includes(elegida)) seleccionar();

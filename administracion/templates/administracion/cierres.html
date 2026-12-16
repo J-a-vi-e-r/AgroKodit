@@ -1,0 +1,59 @@
+{% extends 'administracion/base_jefe.html' %}
+{% load static presentacion %}
+{% block titulo %}Cierre de jornadas · AgroKODIT{% endblock %}
+{% block contenido %}
+<main class="container py-3 gestion-pagina">
+  <a class="btn btn-outline-success mb-3" href="{% if admin %}{% url 'inicio' %}{% else %}{% url 'jefe_cuadrilla' %}?fecha={{ fecha|date:'Y-m-d' }}{% if elegida %}&amp;cuadrilla={{ elegida }}{% endif %}{% endif %}"><i class="bi bi-arrow-left"></i> Volver</a>
+  <h1 class="h3">{% if admin %}Cierre excepcional{% else %}Cierre de jornadas{% endif %}</h1>
+  <form class="d-flex gap-2 align-items-end flex-wrap mb-3" method="get">
+    {% if elegida %}<input type="hidden" name="cuadrilla" value="{{ elegida }}">{% endif %}
+    <label>Fecha en Chile<input class="form-control" type="date" required name="fecha" value="{{ fecha|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}"></label>
+    <button class="btn btn-outline-success">Consultar</button>
+  </form>
+  <form id="cierres" data-dia="{{ fecha|date:'Y-m-d' }}">
+    {% csrf_token %}
+    {% if fecha == hoy %}<label class="form-check mb-3"><input type="checkbox" class="form-check-input" id="todas"> Seleccionar todas las elegibles</label>{% endif %}
+    <div class="row g-3">
+    {% for f in filas %}
+      <div class="col-12 col-lg-6"><article class="card agro-superficie p-3 h-100 text-break">
+        <h2 class="h5">{{ f.cierre.cuadrilla.nombre|default:f.grupo.nombre }}</h2>
+        <p class="small mb-2">{% if f.jornada.cerrada_en %}{{ f.lugar|default:"Sin ubicación histórica confirmada" }}{% else %}Asignación actual · {{ f.grupo.cuartel.huerto.predio.nombre }} / {{ f.grupo.cuartel.huerto.nombre }} / {{ f.grupo.cuartel.nombre }}{% endif %}</p>
+        {% if f.jornada %}
+        <p class="mb-1" data-operaciones>{{ f.resumen.cantidad_entregas }} entrega{{ f.resumen.cantidad_entregas|pluralize }} · {{ f.resumen.trabajadores_con_entregas }} participante{{ f.resumen.trabajadores_con_entregas|pluralize }} · {{ f.resumen.cantidad_bines }} bin{{ f.resumen.cantidad_bines|pluralize:"es" }}</p>
+        <strong data-produccion>{% for u,n in f.cantidades %}{{ n|cantidad_cl }} {{ u|unidad_cosecha:n }}{% if not forloop.last %} · {% endif %}{% empty %}Sin entregas{% endfor %}</strong>
+        {% if f.asistencia %}<p class="small mb-1">Asistencia · {{ f.asistencia.presentes }} presentes · {{ f.asistencia.ausentes }} ausentes · {{ f.asistencia.pendientes }} pendientes</p>{% endif %}
+        {% if admin %}<p data-importes>{% if f.resumen.colectiva and not f.jornada.cerrada_en %}Provisionales{% else %}Confirmadas{% endif %} · {% if f.resumen.pendientes_tarifa or f.resumen.colectiva and not f.resumen.capachos %}Por revisar{% elif f.resumen.colectiva %}{{ f.resumen.total|moneda_cl }}{% else %}{{ f.resumen.total_individual|moneda_cl }}{% endif %} · No acredita pago.</p>{% endif %}
+        {% if f.jornada.cerrada_en %}<strong>Cerrada · {{ f.jornada.cerrada_en|date:"d/m/Y H:i" }}</strong>
+          {% if f.cierre %}<span>{{ f.cierre.responsable }} · {{ f.cierre.rol_cierre|default:"Planillera/o" }}</span>
+          <a href="{% url 'reporte_jornada_pdf' f.jornada.pk %}" class="btn btn-outline-success mt-2">PDF del cierre</a>{% endif %}
+        {% elif f.revision %}
+          <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="jornada" value="{{ f.revision }}" data-grupo="{{ f.grupo.pk }}" data-nombre="{{ f.grupo.nombre }}" data-url="{% url 'finalizar_jornada_reporte' f.jornada.pk %}" {% if f.seleccion %}checked{% endif %}> Abierta · Seleccionar {{ f.grupo.nombre }}</label>
+        {% else %}Abierta · {% if fecha != hoy %}Solo consulta{% else %}Revisa la producción y las operaciones en curso{% endif %}{% endif %}
+        <p class="mb-0 mt-2" role="status">{{ f.error }}</p>
+        {% else %}Sin jornada registrada{% endif %}
+      </article></div>
+    {% empty %}<p>No hay cuadrillas asignadas.</p>{% endfor %}
+    </div>
+    {% if fecha == hoy %}
+    <button type="button" class="btn btn-success my-3" id="revisar" disabled>Revisar selección</button>
+    <div class="modal fade" id="confirmarCierres" tabindex="-1" aria-labelledby="tituloCierre">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title h5" id="tituloCierre">Finalizar · {{ fecha|date:"d/m/Y" }}</h2></div>
+        <div class="modal-body text-break">
+          <p class="fw-semibold" id="seleccionCierre"></p>
+          <ul id="detalleSeleccion"></ul>
+          <p>El cierre es definitivo. Otros dispositivos pueden tener registros pendientes que el servidor aún desconoce.</p>
+          {% if admin %}<label class="w-100 mb-3">Motivo excepcional<input class="form-control" name="motivo" required maxlength="180"></label>{% endif %}
+          <label class="form-check mb-3"><input class="form-check-input" type="checkbox" required name="otros_dispositivos"> Revisé los dispositivos utilizados y sus pendientes.</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" required name="confirmar"> Confirmo la producción y el cierre definitivo.</label>
+          <p role="status" class="mt-2" id="progresoCierre"></p>
+        </div>
+        <div class="modal-footer"><button type="button" data-bs-dismiss="modal" class="btn btn-outline-secondary">Cancelar</button><button type="submit" class="btn btn-success" disabled>Confirmar cierre</button></div>
+      </div></div>
+    </div>
+    {% endif %}
+    <p id="balanceCierre" role="status"></p>
+  </form>
+</main>
+<script defer src="{% static 'administracion/js/cierres.js' %}"></script>
+{% endblock %}

@@ -166,9 +166,22 @@ def cerrar_aviso(*, usuario, version):
                     aviso_presentado_en=timezone.now())
 
 
+def actualizar_recordatorio(request, email, telefono):
+    if request.session.get('recordatorio_contacto') == 'pospuesto':
+        return
+    if (email or '').strip() or (telefono or '').strip():
+        request.session.pop('recordatorio_contacto', None)
+    else:
+        request.session['recordatorio_contacto'] = 'pendiente'
+
+
 def preparar_aviso(request, usuario):
     """Solo después del login POST. Nunca guarda la presentación en un GET."""
-    actual = DatosCuenta.objects.filter(usuario_id=usuario.pk).values_list('version_aviso_presentado', flat=True).first()
+    request.session.pop('recordatorio_contacto', None)
+    datos = DatosCuenta.objects.filter(usuario_id=usuario.pk).values_list(
+        'version_aviso_presentado', 'telefono').first()
+    actual, telefono = datos or (None, '')
+    actualizar_recordatorio(request, usuario.email, telefono)
     if actual != VERSION_AVISO:
         request.session['aviso_uso_pendiente'] = VERSION_AVISO
     else:

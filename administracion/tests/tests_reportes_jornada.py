@@ -14,14 +14,16 @@ class ReportesJornadaTests(TestCase):
         self.bin, _ = CuadrillaTests.bin(self)
         self.aporte, _ = CuadrillaTests.aporte(self)
         self.jornada = obtener_jornada(self.cuadrilla)
-        self.client.force_login(self.usuario)
+        from .tests_cuadrillas import jefe_cierre
+        self.responsable = jefe_cierre(self)
+        self.client.force_login(self.responsable)
 
     def revision(self):
-        return reportes.preparar_revision(self.usuario, self.jornada.pk)[2]
+        return reportes.preparar_revision(self.responsable, self.jornada.pk)[2]
 
     def finalizar(self, **cambios):
         datos = dict(
-            usuario=self.usuario,
+            usuario=self.responsable,
             jornada_id=self.jornada.pk,
             token=cambios.get("token") or self.revision(),
             confirmado=True,

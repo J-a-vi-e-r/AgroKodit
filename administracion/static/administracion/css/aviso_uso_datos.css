@@ -1,18 +1,18 @@
 .aviso-uso { margin-block:1rem; }
 .aviso-uso-contenido { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'titulo accion' 'texto accion' 'demo accion' 'error error'; gap:.2rem 1rem; padding:.6rem .8rem; border:1px solid var(--app-borde); border-left:3px solid var(--app-acento); border-radius:.75rem; background:var(--app-superficie); color:var(--app-texto); }
-.aviso-uso #tituloAvisoUso { grid-area:titulo; margin:0; font-size:.9rem; line-height:1.4; font-weight:650; }
+.aviso-uso :is(#tituloAvisoUso, #tituloContacto) { grid-area:titulo; margin:0; font-size:.9rem; line-height:1.4; font-weight:650; }
 .aviso-uso-texto { grid-area:texto; max-width:80ch; margin:0; font-size:.85rem; line-height:1.5; }
 .aviso-uso-demo { grid-area:demo; margin:0; font-size:.8rem; color:var(--app-secundario); }
 .aviso-uso-acciones { grid-area:accion; display:flex; flex-wrap:wrap; align-self:center; align-items:center; gap:.4rem; }
 .aviso-uso form { margin:0; }
 .aviso-uso-acciones .btn { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
-.aviso-uso #tituloAvisoUso .bi { color:var(--app-acento); margin-inline-end:.25rem; }
-.aviso-uso-acciones .btn:focus-visible, #uso-datos:focus-visible {
+.aviso-uso :is(#tituloAvisoUso, #tituloContacto) .bi { color:var(--app-acento); margin-inline-end:.25rem; }
+.aviso-uso-acciones .btn:focus-visible, :is(#uso-datos, #datos-contacto):focus-visible {
     outline:3px solid var(--app-foco);
     outline-offset:2px;
 }
-#uso-datos { scroll-margin-top:5rem; }
-.aviso-uso #errorAvisoUso { grid-area:error; margin:0; font-size:.85rem; }
+:is(#uso-datos, #datos-contacto) { scroll-margin-top:5rem; }
+.aviso-uso :is(#errorAvisoUso, #errorContacto) { grid-area:error; margin:0; font-size:.85rem; }
 
 @media (min-width:992px) { body:has(> .tema-escritorio) .aviso-uso { width:calc(100% - 120px); margin-left:0; margin-right:120px; } }
 @media (max-width:575.98px) {
@@ -21,4 +21,40 @@
         grid-template-areas:'titulo' 'texto' 'demo' 'accion' 'error';
     }
     .aviso-uso-acciones { margin-top:.15rem; }
+}
+
+/* Mantener las acciones legibles incluso si Bootstrap tarda en cargar. */
+#contenidoAplicacion > #avisoContacto { box-sizing: border-box; }
+@media (max-width: 991.98px) {
+    /* Respaldo de la utilidad de Bootstrap si el CDN no responde. */
+    .administracion-ui:has(#avisoContacto) .sidebar-animada.d-none.d-lg-flex { display: none; }
+}
+#avisoContacto .btn {
+    box-sizing: border-box;
+    padding: .5rem .75rem;
+    border: 1px solid var(--app-control-borde);
+    border-radius: .55rem;
+    background: var(--app-superficie);
+    color: var(--app-texto);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+#avisoContacto .btn-success, #avisoContacto .btn:is(:hover, :active) {
+    background: var(--app-acento);
+    border-color: var(--app-acento);
+    color: var(--app-contraste);
+}
+#avisoContacto .btn-success:is(:hover, :active) {
+    background: var(--app-acento-hover);
+    border-color: var(--app-acento-hover);
+}
+#avisoContacto .btn:focus-visible { outline: 3px solid var(--app-foco); outline-offset: 2px; }
+@media (max-width: 767.98px) {
+    #avisoContacto .aviso-uso-contenido {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: 'titulo' 'texto' 'accion' 'error';
+        row-gap: .4rem;
+    }
 }

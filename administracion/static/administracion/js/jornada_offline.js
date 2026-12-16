@@ -11,13 +11,13 @@
     const reintentosOnline = new Map(), propietariosUUID = new Map();
     const borradores = new Map();
     let actualizando = null, ultimaActualizacion = 0, revisionPendiente = false, revisionProgramada = null;
-    let cierreLocalEnCurso = false;
+    let capturaEnEspera = false, resumenPendiente = false, ultimoResumen = -Infinity;
     let recursosListos = false, tareaRecursos = null, controladorVerificado = null, workerRevisado = false;
     let falloPreparacion = false, iniciando = true;
     let diaPantalla, diaSeleccion, cambioEnCurso = false, requiereRevision = false, fechaServidor;
     const hoyChile = () => fechaClaveChile(Date.now());
 
-    // El servidor vuelve a renderizar formularios, UUID, autorizaciones y token de cierre
+    // El servidor vuelve a renderizar formularios, UUID y autorizaciones
     // una vez por cambio real de día. Nunca navegar en medio de una escritura.
     function revisarDia() {
         const hoy = hoyChile();
@@ -32,24 +32,18 @@
         const recientes = document.getElementById('listaReciente');
         if (recientes) recientes.textContent = 'Actualiza la jornada para ver las entregas de hoy.';
         const panel = document.getElementById('panelProduccionCuadrilla');
-        if (panel) panel.querySelectorAll('button[type=submit], #abrirFinalizarJornada').forEach(b => b.disabled = true);
-        const confirmar = document.getElementById('confirmarFinalizarJornada');
-        if (confirmar) confirmar.disabled = true;
+        if (panel) panel.querySelectorAll('button[type=submit]').forEach(b => b.disabled = true);
         const texto = aviso.querySelector('span');
         texto.textContent = 'Cambió la fecha en Chile. Conéctate para actualizar la jornada. Se conservan los pendientes.';
         const boton = aviso.querySelector('button');
-        const modal = document.getElementById('modalFinalizarJornada');
-        if (modal?.classList.contains('show')) {
-            document.getElementById('avisoFinalizarJornada').textContent = 'Cambió el día. Cancela y revisa la jornada.';
-        }
         boton.disabled = !navigator.onLine;
         if (!navigator.onLine) {
             if (vigente() && autorizacionesActuales())
                 texto.textContent = 'Nuevo día. Solo puedes usar el catálogo firmado vigente. Conéctate para actualizarlo.';
             return false;
         }
-        if (selector.value || capturando || sincronizando || cierreLocalEnCurso ||
-            document.querySelector('#modalFinalizarJornada.show, #confirmarCierre:checked, #videoQR:not([hidden])')) {
+        if (selector.value || capturando || sincronizando ||
+            document.querySelector('#revisionBin[open], #revisionBin[aria-busy=true], #videoQR:not([hidden])')) {
             texto.textContent = 'Cambió el día. Revisa tu selección y cancela la operación anterior antes de actualizar.';
             return false;
         }
@@ -63,7 +57,7 @@
                     throw Error('Comprueba tu sesión antes de actualizar.');
                 if (estado.datos.fecha_operativa !== hoy)
                     throw Error('La fecha del dispositivo y la de Chile no coinciden. Revisa tu reloj antes de registrar.');
-                if (selector.value || capturando || sincronizando || cierreLocalEnCurso)
+                if (selector.value || capturando || sincronizando)
                     throw Error('Revisa la operación en curso y vuelve a actualizar.');
                 const url = new URL(formulario.action);
                 url.search = location.search;
@@ -116,10 +110,8 @@
             aviso.focus();
         };
         document.addEventListener('submit', evento => {
-            if (evento.target.matches('#formRegistroCosecha, .formBinCuadrilla, #formFinalizarJornada')) impedir(evento);
+            if (evento.target.matches('#formRegistroCosecha, .formBinCuadrilla')) impedir(evento);
         }, true);
-        document.getElementById('modalFinalizarJornada')?.addEventListener('show.bs.modal', impedir, true);
-        document.getElementById('modalFinalizarJornada')?.addEventListener('hidden.bs.modal', revisarDia);
         revisarDia();
     }
     // Modificar solo la operación implicada. Otra pestaña puede tener su propio borrador.
@@ -211,13 +203,13 @@
         mensaje.textContent = texto;
         if (/^(Sincronizando|Registrando|Preparando|Se conservan)/i.test(texto)) return;
         const error = tipo ? tipo === 'error' : /HTTP|error|no se pudo|no respondió|rechaz|inicia sesión|no pertenece|Espera \d|caduc|no hay confirmación/i.test(texto);
-        const pendiente = /pendiente|sin conexión|sin conexión/i.test(texto);
+        const pendiente = /pendiente|sin conexión/i.test(texto);
         const exito = tipo ? tipo === 'exito' : /confirmada|confirmadas|preparada|Respaldo descargado/i.test(texto) && !error && !/^0 entregas/.test(texto);
         let simple = error ? (/401|403|sesión|CSRF/i.test(texto) ? 'Vuelve a iniciar sesión para continuar. Tus pendientes se conservan.' : /Espera \d/i.test(texto) ? 'Espera un momento antes de registrar otra entrega de este trabajador.' :
-            /HTTP 5\d\d/i.test(texto) ? 'El servidor no está disponible. Tus entregas siguen guardadas; volveremos a intentar.' :
-            /no se pudo contactar|no respondió/i.test(texto) ? 'No se pudo conectar con el servidor. Tus entregas siguen guardadas; volveremos a intentar.' :
-            /HTTP 400|HTTP 409|rechaz/i.test(texto) ? 'Hay una entrega que requiere revisión. Se conserva en Pendientes.' :
-            /confirmación|confirmó|UUID/i.test(texto) ? 'El servidor no confirmó la entrega. Sigue pendiente; no la registres otra vez.' : 'No se pudo completar la operación. Tus pendientes se conservan; abre Opciones para revisar.') :
+            /HTTP 5\d\d/i.test(texto) ? 'El servidor no está disponible. Tus operaciones siguen guardadas; volveremos a intentar.' :
+            /no se pudo contactar|no respondió/i.test(texto) ? 'No se pudo conectar con el servidor. Tus operaciones siguen guardadas; volveremos a intentar.' :
+            /HTTP 400|HTTP 409|rechaz/i.test(texto) ? 'Hay una operación que requiere revisión. Se conserva en Pendientes.' :
+            /confirmación|confirmó|UUID/i.test(texto) ? 'El servidor no confirmó la operación. Sigue pendiente; no la registres otra vez.' : 'No se pudo completar la operación. Tus pendientes se conservan; abre Opciones para revisar.') :
             /Entrega confirmada/i.test(texto) ? (tipo === 'aviso' ? 'Entrega confirmada. Falta actualizar este dispositivo; no la registres otra vez.' : 'Entrega registrada.') : /entregas confirmadas/i.test(texto) ? (/^0 entregas/.test(texto) ? 'Hay entregas pendientes de revisión.' : tipo === 'aviso' ? 'Se confirmaron entregas; quedan pendientes por revisar.' : 'Sincronización completada.') :
             /preparada/i.test(texto) ? 'Jornada preparada.' : /Respaldo descargado/i.test(texto) ? 'Respaldo guardado.' : pendiente ? 'Entrega guardada sin conexión, pendiente de sincronización.' : texto;
         if (mensajeSimple) simple = mensajeSimple;
@@ -229,7 +221,7 @@
         if (!aviso || !window.bootstrap) return;
         aviso.className = 'toast border-0 ' + (error ? 'text-bg-danger' : exito ? 'text-bg-success' : 'text-bg-warning');
         document.getElementById('textoAvisoJornada').textContent = simple;
-        bootstrap.Toast.getOrCreateInstance(aviso, {delay: error ? 6500 : 4000}).show();
+        bootstrap.Toast.getOrCreateInstance(aviso, {delay: 9500}).show();
     };
     function diagnostico(texto) {
         const lista = document.getElementById('diagnosticoSincronizacion');
@@ -238,6 +230,7 @@
         lista.append(fila); while (lista.children.length > 12) lista.firstElementChild.remove();
     }
     function nombreEntrega(entrega) {
+        if (entrega.tipo === 'bin') return 'Bin · ' + entrega.nombre;
         const actual = paquete && paquete.jornada.trabajadores.find(t => t.qr === entrega.qr);
         return nombreVisible(entrega.nombre) || nombreVisible(actual && actual.nombre) || 'Nombre no disponible. Actualiza los datos con conexión.';
     }
@@ -372,16 +365,57 @@
         selector.dispatchEvent(new Event('change'));
         if (usarCatalogo()) document.getElementById('verQR').hidden = true;
     }
+    let conexionIncierta = false;
+    function actualizarConexion(recuperada = false) {
+        const indicador = document.getElementById('conexionVisible');
+        if (!indicador) return;
+        const sinRed = !navigator.onLine;
+        indicador.textContent = sinRed ? 'Sin conexión' : recuperada ? 'Red recuperada · Sin verificar' :
+            conexionIncierta ? 'Conexión sin verificar' : 'En línea';
+        indicador.dataset.estado = sinRed || conexionIncierta ? 'atencion' : 'lista';
+    }
+    document.addEventListener('agro-conexion-incierta', () => { conexionIncierta = true; actualizarConexion(); });
+    document.addEventListener('agro-servidor-disponible', () => { conexionIncierta = false; actualizarConexion(); });
+    // Solo presentación. El envío, el cierre y la recuperación siempre leen IndexedDB.
+    const filasCola = new Map();
+    let totalGrupo = 0, sinReferencia = 0, confirmadosLocales = 0;
+    function mostrarTotales() {
+        const pendientes = filasCola.size - confirmadosLocales;
+        const conexion = document.getElementById('conexionVisible').textContent;
+        const preparacion = document.getElementById('preparacionVisible').textContent;
+        document.getElementById('estadoJornada').textContent =
+            `${conexion} · ${preparacion} · Pendientes: ${pendientes}` +
+            (confirmadosLocales ? ` · Confirmados por actualizar: ${confirmadosLocales}` : '');
+        document.getElementById('contadorPendientes').textContent = pendientes;
+        document.getElementById('sinPendientes').hidden = filasCola.size > 0;
+        const porCuadrilla = totalGrupo + (sinReferencia ? ' (+ ' + sinReferencia + ' sin referencia)' : '');
+        document.dispatchEvent(new CustomEvent('jornada-pendientes', {detail: {pendientes, porCuadrilla}}));
+    }
+    function retirarFila(clave) {
+        const fila = filasCola.get(clave);
+        if (!fila) return;
+        fila.item.remove();
+        filasCola.delete(clave);
+        if (fila.confirmada) confirmadosLocales--;
+        else {
+            if (fila.grupo) totalGrupo--;
+            if (fila.incierta) sinReferencia--;
+        }
+        mostrarTotales();
+    }
     async function estadoUI() {
-        const pendientes = await todos();
-        const propios = pendientes.filter(p => p.propietario === propietario);
-        const confirmadosLocales = propios.filter(tieneAcuse).length;
+        mostrarCola((await todos()).filter(p => p.propietario === propietario));
+    }
+    function mostrarCola(propios) {
+        propios.sort((a, b) => a.fecha.localeCompare(b.fecha));
+        document.dispatchEvent(new CustomEvent('bines-pendientes', {detail: propios.filter(
+            p => p.tipo === 'bin' && !tieneAcuse(p)).map(p => ({grupo:p.cuadrilla, fecha:p.fecha, uuid:p.uuid, error:p.error}))}));
+        const panel = document.getElementById('panelProduccionCuadrilla');
+        filasCola.clear();
+        totalGrupo = sinReferencia = confirmadosLocales = 0;
 
         // Resumen visible; el estado completo se conserva para soporte y accesibilidad.
-        const sinRed = desconectada || !navigator.onLine;
-        const conexionVisible = document.getElementById('conexionVisible');
-        conexionVisible.textContent = sinRed ? 'Sin conexión' : 'En línea';
-        conexionVisible.dataset.estado = sinRed ? 'atencion' : 'lista';
+        actualizarConexion();
         const preparacionVisible = document.getElementById('preparacionVisible');
         const cuentaVisible = document.body.dataset.qrPropio;
         const datosListos = vigente() && autorizacionesActuales() && typeof paquete.firma === 'string' && paquete.firma.length > 0
@@ -395,26 +429,11 @@
             caducada ? 'Autorización vencida. Conéctate para renovarla' :
             desactualizada ? 'Actualiza la nueva jornada con conexión' :
             completa ? 'Listo para trabajar sin conexión' :
-            falloPreparacion && navigator.onLine ? 'No se pudo preparar el modo sin conexión' :
+            falloPreparacion && navigator.onLine ? 'No se pudieron actualizar los datos. Reintenta desde Opciones' :
             'Actualiza los datos con conexión';
-        document.getElementById('estadoJornada').textContent =
-            `${desconectada || !navigator.onLine ? 'Sin conexión' : 'Conexión disponible'} · ` +
-            (completa ? 'Jornada preparada' : preparacionVisible.textContent) +
-            ` · Pendientes: ${propios.length - confirmadosLocales}` + (confirmadosLocales ? ` · Confirmados por actualizar: ${confirmadosLocales}` : '');
         preparacionVisible.dataset.estado = completa ? 'lista' : 'atencion';
         const reintentar = document.getElementById('reintentarModoOffline');
         if (reintentar) { reintentar.hidden = Boolean(comprobando || completa); reintentar.disabled = preparando || Boolean(tareaRecursos) || !navigator.onLine; }
-        document.getElementById('contadorPendientes').textContent = propios.length - confirmadosLocales;
-        const panel = document.getElementById('panelProduccionCuadrilla');
-        if (panel) {
-            const sinAcuse = propios.filter(p => !tieneAcuse(p));
-            const delGrupo = sinAcuse.filter(p => p.cuadrilla === panel.dataset.grupo &&
-                Number.isFinite(Date.parse(p.fecha)) && fechaClaveChile(p.fecha) === panel.dataset.fecha);
-            const inciertos = sinAcuse.filter(p => p.cuadrilla === undefined || !Number.isFinite(Date.parse(p.fecha)));
-            const porCuadrilla = delGrupo.length + (inciertos.length ? ' (+ ' + inciertos.length + ' sin referencia)' : '');
-            document.dispatchEvent(new CustomEvent('jornada-pendientes', {detail: {pendientes: sinAcuse.length, porCuadrilla}}));
-        }
-        document.getElementById('sinPendientes').hidden = propios.length > 0;
         document.getElementById('avisoOtrasCuentas').hidden = true;
         document.getElementById('revisarOpciones').hidden = true;
         const diagnostico = paquete && paquete.diagnostico;
@@ -430,17 +449,25 @@
             .replace(/["']?\b(firma|csrfmiddlewaretoken|csrftoken|password|token)["']?\s*[:=]\s*["']?[^\s,"']+/gi, '$1=[protegido]')
             .replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi, '[identificador protegido]')
             .replace(/\b\d{1,2}(?:\.\d{3}){2}-[0-9kK]\b|\b\d{7,8}-[0-9kK]\b/g, '[dato protegido]');
-        for (const entrega of propios.sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+        for (const entrega of propios) {
             const item = document.createElement('li'); item.className = 'list-group-item pendiente-fila';
             const cabecera = document.createElement('div'); cabecera.className = 'pendiente-cabecera';
             const nombre = document.createElement('span'); nombre.className = 'pendiente-nombre'; nombre.textContent = nombreEntrega(entrega);
             const estado = document.createElement('span'); estado.className = 'pendiente-estado';
             estado.dataset.estado = ['rechazado', 'autenticacion'].includes(entrega.estado) ? 'atencion' : 'normal';
             estado.textContent = /jornada .*cerrada/i.test(entrega.error || '') ? 'Jornada cerrada · Revisar' : enCurso === entrega.uuid ? 'Enviando' : tieneAcuse(entrega) ? 'Confirmada' : ({autenticacion: 'Inicia sesión', rechazado: 'Revisar', pendiente: 'Por enviar'}[entrega.estado] || 'Por enviar');
+            const confirmada = tieneAcuse(entrega);
+            const incierta = entrega.cuadrilla === undefined || !Number.isFinite(Date.parse(entrega.fecha));
+            const grupo = panel && !incierta && entrega.cuadrilla === panel.dataset.grupo &&
+                fechaClaveChile(entrega.fecha) === panel.dataset.fecha;
+            filasCola.set(entrega.uuid, {item, estado, confirmada, incierta, grupo});
+            if (confirmada) confirmadosLocales++;
+            else if (incierta) sinReferencia++;
+            else if (grupo) totalGrupo++;
             cabecera.append(nombre, estado);
             const fecha = document.createElement('span'); fecha.className = 'pendiente-fecha';
             const momento = new Date(entrega.fecha);
-            fecha.textContent = `${cantidadEntrega(entrega)} capacho · ${Number.isFinite(momento.getTime()) ? momento.toLocaleString('es-CL', {timeZone: 'America/Santiago', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}) : 'Fecha por revisar'}`;
+            fecha.textContent = `${cantidadEntrega(entrega)} ${entrega.tipo === 'bin' ? 'bin' : 'capacho'} · ${Number.isFinite(momento.getTime()) ? momento.toLocaleString('es-CL', {timeZone: 'America/Santiago', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}) : 'Fecha por revisar'}`;
             item.append(cabecera, fecha); lista.append(item);
             if (entrega.error) { const detalleError = document.createElement('details'); const titulo = document.createElement('summary'); titulo.textContent = 'Incidencia: ' + nombreEntrega(entrega); const cuerpo = document.createElement('p'); cuerpo.textContent = fechaChile(entrega.fecha) + ' · ' + descripcionEstado(entrega) + '. ' + textoSoporte(entrega.error); detalleError.append(titulo, cuerpo); soportePendientes.append(detalleError); }
             if (entrega.revision && !/jornada .*cerrada/i.test(entrega.error || '')) {
@@ -451,6 +478,7 @@
                 const revision = document.createElement('details'); const titulo = document.createElement('summary'); titulo.textContent = 'Revisar asignación'; revision.append(titulo, detalle); soportePendientes.append(revision);
             }
         }
+        mostrarTotales();
         document.getElementById('prepararJornada').disabled = preparando || !navigator.onLine;
         document.getElementById('sincronizarEntregas').disabled = sincronizando || propios.length === 0;
         document.getElementById('sincronizarEntregas').textContent = sincronizando ? 'Sincronizando…' : 'Sincronizar pendientes';
@@ -520,7 +548,13 @@
             throw new Error('Comprueba tu sesión antes de continuar. Tus pendientes se conservan.');
         }
     }
-    async function comprobarSesion() {
+    // Compartir solo la lectura en vuelo. Cada operación conserva la validación del servidor.
+    let consultaSesion;
+    function comprobarSesion() {
+        if (!consultaSesion) consultaSesion = leerSesion().finally(() => { consultaSesion = null; });
+        return consultaSesion;
+    }
+    async function leerSesion() {
         comprobarPantalla();
         diagnostico('Comprobando sesión de Planillera/o, propietario y CSRF actualizado.');
         const resultado = await peticion(ui.dataset.estado);
@@ -545,6 +579,7 @@
             paquete = await leer('jornadas', propietario) || null;
             await guardar('meta', propietario, 'activa'); catalogo();
         }
+        document.dispatchEvent(new Event('agro-servidor-disponible'));
         return resultado.datos;
     }
     async function revisarSesionRechazada(error) {
@@ -556,7 +591,7 @@
         comprobarPantalla();
         const {respuesta, datos} = await peticion(ui.dataset.sincronizar, {
             method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
-            body: JSON.stringify({firma: entrega.firma, uuid: entrega.uuid, qr: entrega.qr, cantidad: cantidadEntrega(entrega), fecha: entrega.fecha}),
+            body: JSON.stringify({...(entrega.tipo === 'bin' ? {tipo:'bin', cuadrilla:entrega.cuadrilla} : {}), firma: entrega.firma, uuid: entrega.uuid, qr: entrega.qr, cantidad: cantidadEntrega(entrega), fecha: entrega.fecha}),
         });
         if (!respuesta.ok || datos.confirmado !== entrega.uuid) throw errorHTTP(respuesta, datos);
         diagnostico('HTTP ' + respuesta.status + ': UUID confirmado por Django.');
@@ -582,7 +617,7 @@
         const boton = document.getElementById('botonRegistrarCosecha'); boton.disabled = true;
         document.dispatchEvent(new CustomEvent('cosecha-registrando'));
         document.getElementById('errorRegistroCosecha').hidden = true;
-        document.getElementById('mensajeQR').textContent = 'Registrando entrega…';
+        document.getElementById('mensajeQR').textContent = '';
         try {
             const cuentaEsperada = document.body.dataset.qrPropio;
             await comprobarSesion();
@@ -608,6 +643,7 @@
                 selector.value = ''; selector.dispatchEvent(new Event('change'));
             }
             avisar(resultado.mensaje || 'Entrega registrada.', 'exito', null, clave);
+            document.dispatchEvent(new Event('agro-servidor-disponible'));
             document.dispatchEvent(new CustomEvent('cosecha-confirmada'));
             document.dispatchEvent(new CustomEvent('cosecha-lista-siguiente'));
         } catch (error) {
@@ -638,10 +674,10 @@
             notificarCola();
         } catch (error) { diagnostico('Acuse recibido; no se pudo guardar su copia local: ' + error.message); }
         // Una actualización de catálogo no condiciona el acuse de la cosecha.
-        try { await actualizarUltima(entrega); }
+        try { if (entrega.tipo !== 'bin') await actualizarUltima(entrega); }
         catch (error) { diagnostico('Entrega confirmada; actualización secundaria fallida (jornada): ' + error.message); }
         try {
-            await retirarConfirmado(entrega.propietario, entrega);
+            if (entrega.tipo !== 'bin') await retirarConfirmado(entrega.propietario, entrega);
             await transaccion('pendientes', 'readwrite', s => s.delete(entrega.uuid));
             acusesMemoria.delete(entrega.uuid); notificarCola();
             return true;
@@ -659,12 +695,21 @@
         diagnostico('Conexión temporalmente fallida; se revisará la cola antes de reintentar en ' + demora / 1000 + ' s.');
         temporizadorReintento = setTimeout(() => { temporizadorReintento = null; automatico(); }, demora);
     }
-    function confirmado(entrega) {
+    function notificarResumen() {
+        resumenPendiente = false;
+        ultimoResumen = Date.now();
         document.dispatchEvent(new CustomEvent('cosecha-confirmada'));
+    }
+    function confirmado(entrega) {
+        if (entrega.tipo === 'bin') document.dispatchEvent(new CustomEvent('bin-confirmado',{detail:entrega.uuid}));
+        document.dispatchEvent(new Event('agro-servidor-disponible'));
+        // Los paneles visibles consultan el servidor al recibir este evento.
+        if (sincronizando && Date.now() - ultimoResumen < 2000) resumenPendiente = true;
+        else notificarResumen();
         const lista = document.getElementById('confirmacionesEntregas');
         if (lista) {
             const item = document.createElement('li'); item.className = 'list-group-item list-group-item-success small';
-            item.textContent = `Confirmado: ${nombreEntrega(entrega)} · ${fechaChile(entrega.fecha)} · ${cantidadEntrega(entrega)} capacho`;
+            item.textContent = `Confirmado: ${nombreEntrega(entrega)} · ${fechaChile(entrega.fecha)} · ${cantidadEntrega(entrega)} ${entrega.tipo === 'bin' ? 'bin' : 'capacho'}`;
             lista.prepend(item); while (lista.children.length > 3) lista.lastElementChild.remove();
         }
     }
@@ -751,20 +796,22 @@
         return tarea;
     }
     function avisarActualizacionFallida(error) {
-        if (!vigente() || !autorizacionesActuales()) falloPreparacion = true;
+        // La actualización automática tiene indicador propio. No sustituir un acuse.
+        falloPreparacion = true;
         diagnostico(error.message);
-        avisar(error.message, 'aviso', vigente() ?
-            'No se pudieron actualizar los datos. Tu jornada guardada y tus pendientes se conservan.' :
-            'No se pudieron actualizar los datos. Reintenta desde Opciones cuando tengas conexión. Tus pendientes se conservan.');
     }
     async function preparar(soloAsignaciones = false, condicional = false) {
         if (preparando) return;
         preparando = true;
         falloPreparacion = false;
         try {
-            avisar('Preparando pantalla y datos mínimos…'); await estadoUI();
+            if (!condicional) { avisar('Preparando pantalla y datos mínimos…'); await estadoUI(); }
             await comprobarSesion();
             if (!await asegurarRecursos(false)) throw new Error('No se pudo preparar el modo sin conexión. Reintenta con conexión; tus pendientes se conservan.');
+            if (condicional && (capturando || sincronizando || selector.value)) {
+                revisionPendiente = true;
+                return;
+            }
             const {respuesta, datos} = await peticion(ui.dataset.preparar, {method: 'POST', headers: {'X-CSRFToken': csrf},
                 body: new URLSearchParams(condicional && vigente() ? {firma: paquete.firma} : {})});
             if (!respuesta.ok) {
@@ -788,8 +835,12 @@
             ultimaActualizacion = Date.now(); revisionPendiente = false;
             await guardar('meta', propietario, 'activa');
             if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
-            catalogo(); avisar(`Jornada preparada: ${datos.jornada.trabajadores.length} trabajadores disponibles offline. Los registros pendientes anteriores se conservan.`);
-        } catch (error) { falloPreparacion = true; if (condicional) avisarActualizacionFallida(error); else { diagnostico(error.message); avisar(error.message); } }
+            catalogo();
+            if (!condicional) avisar(`Jornada preparada: ${datos.jornada.trabajadores.length} trabajadores disponibles offline. Los registros pendientes anteriores se conservan.`);
+        } catch (error) {
+            avisarActualizacionFallida(error);
+            if (!condicional) avisar(error.message);
+        }
         finally { preparando = false; await estadoUI(); setTimeout(() => actualizarDatosAutomatica(false), 0); }
     }
     async function actualizarDatosAutomatica(solicitar = true) {
@@ -808,7 +859,6 @@
             await inicializada;
             // Limitar también los intentos fallidos al volver varias veces a la PWA.
             ultimaActualizacion = Date.now();
-            const estado = await comprobarSesion();
             if (capturando || sincronizando || preparando || selector.value) { revisionPendiente = true; return; }
             // Toda Planillera autenticada prepara su jornada, conservando el límite
             // absoluto del servidor; esto no amplía ni sustituye la sesión Django.
@@ -828,14 +878,24 @@
         const operacion = async () => {
             const item = contexto.jornada.trabajadores.find(t => t.qr === entrega.qr);
             const fecha = fechaClaveChile(entrega.fecha);
-            if (item?.cuadrilla && await leer('meta', claveCierre(entrega.propietario, item.cuadrilla, fecha))) {
+            const grupo = entrega.tipo === 'bin' ? entrega.cuadrilla : item?.cuadrilla;
+            if (grupo && await leer('meta', claveCierre(entrega.propietario, grupo, fecha))) {
                 throw Object.assign(new Error('La jornada de esta cuadrilla ya está cerrada. No se creó otra entrega.'), {fase: 'cliente', guardado: false});
             }
             return guardarEnCola(entrega, contexto, soloValidar);
         };
         return navigator.locks ? navigator.locks.request('agrokodit-captura-cierre', {mode: 'shared'}, operacion) : operacion();
     }
+    async function guardarPendiente(entrega, contexto) {
+        await encolar(entrega, contexto);
+        if (sincronizando) capturaEnEspera = true;
+    }
     async function guardarEnCola(entrega, contexto, soloValidar = false) {
+        if (entrega.tipo === 'bin') {
+            if (contexto !== paquete || !gruposBin().some(g => g.id === entrega.cuadrilla))
+                throw Error('Actualiza la autorización de bines con conexión.');
+            return transaccion('pendientes','readwrite', s => s.add(entrega));
+        }
         const intervalo = Math.max(60, contexto.jornada.intervalo) * 1000;
         const item = contexto.jornada.trabajadores.find(t => t.qr === entrega.qr);
         if (!vigente(contexto) || !autorizadoLocal(item, contexto)) throw Object.assign(new Error('Este trabajador no está autorizado para esta jornada. Actualiza los datos con conexión; tus pendientes se conservan.'), {fase: 'cliente', guardado: false});
@@ -881,7 +941,12 @@
         } catch (error) { avisar(error.message, 'error'); diagnostico(error.message); }
         finally {
             sincronizando = false; enCurso = null;
+            document.getElementById('entregasPendientes')?.removeAttribute('aria-busy');
+            if (resumenPendiente) notificarResumen();
+            const continuar = capturaEnEspera && !temporizadorReintento;
+            capturaEnEspera = false;
             try { await estadoUI(); } catch (error) { diagnostico('No se pudo refrescar el contador local: ' + error.message); }
+            if (continuar && navigator.onLine && window.PlazoAgro?.vigente()) setTimeout(automatico, 0);
             setTimeout(() => actualizarDatosAutomatica(false), 0);
         }
     }
@@ -890,84 +955,98 @@
         let confirmados = 0, fallidos = 0, limpiezaPendiente = 0;
         try {
             await inicializada;
-            pendientes = (await todos()).filter(p => p.propietario === propietario).sort((a, b) => a.fecha.localeCompare(b.fecha));
+            pendientes = (await todos()).filter(p => p.propietario === propietario);
             if (!pendientes.length) { cancelarReintento(); return; }
             cancelarReintento();
             for (const entrega of pendientes.filter(tieneAcuse)) {
                 if (!await finalizarConfirmada(entrega)) limpiezaPendiente++;
             }
-            pendientes = (await todos()).filter(p => p.propietario === propietario && !tieneAcuse(p));
+            pendientes = pendientes.filter(p => !tieneAcuse(p));
             if (!pendientes.length) {
-                if (limpiezaPendiente) avisar('Entrega confirmada. Falta actualizar el almacenamiento local.', 'aviso');
+                if (limpiezaPendiente) avisar('Confirmación recibida. Falta actualizar el almacenamiento local.', 'aviso');
                 return;
             }
+            document.getElementById('entregasPendientes')?.setAttribute('aria-busy', 'true');
             avisar('Sincronizando: comprobando sesión y enviando pendientes…');
             diagnostico('Sincronización solicitada con ' + pendientes.length + ' pendientes reales de envío.');
-            await estadoUI();
+            document.getElementById('sincronizarEntregas').disabled = true;
             await comprobarSesion();
-            pendientes = (await todos()).filter(p => p.propietario === propietario && !tieneAcuse(p)).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+            // La misma lectura ordenada alimenta la lista y este recorrido, tras validar la cuenta.
+            pendientes = (await todos()).filter(p => p.propietario === propietario);
+            mostrarCola(pendientes);
+            pendientes = pendientes.filter(p => !tieneAcuse(p));
             diagnostico('Sesión y propietario comprobados; pendientes de esta cuenta: ' + pendientes.length + '.');
+            pendientes.sort((a,b) => Date.parse(a.fecha) - Date.parse(b.fecha));
             for (const entrega of pendientes) {
                 enCurso = entrega.uuid;
                 avisar('Sincronizando: ' + nombreEntrega(entrega) + ' · ' + fechaChile(entrega.fecha));
-                await estadoUI();
+                const fila = filasCola.get(entrega.uuid);
+                if (fila) fila.estado.textContent = 'Enviando';
                 try {
                     comprobarPantalla();
                     await enviar(entrega);
                 } catch (error) {
                     fallidos++;
                     await conservarError(entrega, error);
+                    const visible = filasCola.get(entrega.uuid);
+                    if (visible) {
+                        visible.estado.textContent = 'Revisar';
+                        visible.estado.dataset.estado = 'atencion';
+                    }
                     diagnostico(error.message);
                     if (error.estado === 'autenticacion' || error.red || error.http >= 500) throw error;
                     continue;
                 }
                 // El envío ya terminó: fallos locales posteriores nunca son rechazo de Django.
                 confirmados++;
-                if (!await finalizarConfirmada(entrega)) limpiezaPendiente++;
+                if (await finalizarConfirmada(entrega)) retirarFila(entrega.uuid);
+                else {
+                    limpiezaPendiente++;
+                    await estadoUI();
+                }
                 confirmado(entrega);
             }
             numeroReintento = 0;
-            if (confirmados) avisar(limpiezaPendiente && !fallidos ? 'Entrega confirmada. Falta actualizar el almacenamiento local.' : `${confirmados} entregas confirmadas. ${fallidos} pendientes de revisión.`, fallidos || limpiezaPendiente ? 'aviso' : 'exito');
-            else if (fallidos) avisar('Hay entregas rechazadas o sin confirmación. Revisa su estado en Pendientes.', 'error');
+            if (confirmados) {
+                const aviso = fallidos ? 'Sincronización parcial. Revisa las operaciones pendientes.' :
+                    limpiezaPendiente ? 'Confirmación recibida. Falta actualizar el almacenamiento local.' :
+                    'Sincronización completada.';
+                avisar(`Confirmaciones: ${confirmados}. Pendientes de revisión: ${fallidos}.`,
+                    fallidos || limpiezaPendiente ? 'aviso' : 'exito', aviso);
+            }
+            else if (fallidos) avisar('Hay operaciones rechazadas o sin confirmación. Revisa su estado en Pendientes.', 'error');
         } catch (error) {
-            if (error.red) desconectada = true;
+            capturaEnEspera = false;
+            if (error.red) { desconectada = true; conexionIncierta = true; }
             if (error.estado === 'autenticacion') {
                 for (const entrega of pendientes) if (await leer('pendientes', entrega.uuid)) await conservarError(entrega, error);
             }
-            if (confirmados) avisar(`${confirmados} entregas confirmadas. Otras siguen pendientes.`, 'aviso');
+            if (confirmados) avisar(`Confirmaciones: ${confirmados}. Otras operaciones siguen pendientes.`, 'aviso', 'Sincronización parcial. Revisa las operaciones pendientes.');
             else avisar(error.message + ' Los registros sin confirmación siguen guardados.', 'error');
             diagnostico(error.message);
             await revisarSesionRechazada(error);
             if (error.red || error.http >= 500) programarReintento();
         }
     }
-    async function pendientesParaCierre() {
-        await inicializada;
-        return {pendientes: (await todos()).filter(p => p.propietario === propietario).length,
-                procesando: capturando || sincronizando || preparando || cierreLocalEnCurso};
+    function gruposBin() {
+        if (!propietario || !vigente() || !autorizacionesActuales() || !paquete.firma ||
+            !Array.isArray(paquete.jornada.cuadrillas) || (document.body.dataset.qrPropio && document.body.dataset.qrPropio !== propietario) ||
+            paquete.jornada.propietario !== propietario || paquete.jornada.fecha_operativa !== hoyChile() ||
+            !(Date.now() >= Date.parse(paquete.jornada.desde))) return [];
+        return paquete.jornada.cuadrillas.filter(g => g.control_bin && !g.cerrada);
     }
-    async function finalizarDesdeDispositivo(operacion) {
+    async function capturarBin(grupo, clave) {
         await inicializada;
-        if (!navigator.onLine) throw new Error('Necesitas conexión para finalizar la jornada. Tus pendientes se conservan.');
-        await comprobarSesion();
-        const ejecutar = async () => {
-            const estado = await pendientesParaCierre();
-            if (estado.procesando) throw new Error('Espera a que termine el registro o la sincronización.');
-            if (estado.pendientes) throw new Error('Sincroniza o revisa tus pendientes de este dispositivo antes de finalizar.');
-            if (!revisarDia()) throw new Error('Cambió la fecha. Vuelve a revisar el cierre.');
-            cierreLocalEnCurso = true;
-            try {
-                const resultado = await operacion(csrf);
-                if (resultado.cerrada === true) {
-                    try { await guardar('meta', {cerrada: true}, claveCierre(propietario, resultado.cuadrilla, resultado.fecha)); }
-                    catch (error) { diagnostico('Cierre confirmado por Django; falta actualizar la marca local. No repetir entregas.'); }
-                }
-                return resultado;
-            } finally { cierreLocalEnCurso = false; }
-        };
-        return navigator.locks ? navigator.locks.request('agrokodit-captura-cierre', ejecutar) : ejecutar();
+        const contexto = paquete;
+        if (!gruposBin().includes(grupo)) throw Error('La jornada cambió. Actualiza y revisa la cuadrilla.');
+        const bin = {tipo:'bin', propietario, uuid:clave, firma:contexto.firma, cantidad:1,
+            cuadrilla:grupo.id, nombre:grupo.nombre, fecha:new Date().toISOString(), estado:'pendiente'};
+        await guardarPendiente(bin, contexto);
+        notificarCola();
+        estadoUI().catch(() => diagnostico('Bin guardado. Revisa el contador de pendientes.'));
+        if (navigator.onLine && !sincronizando) sincronizar();
     }
-    window.AgroJornada = {sinAsignacion, hayBorrador: qr => borradores.has(qr) || operacionesEnCurso.has(qr), usarCatalogo, identificar, buscar, pendientesParaCierre, finalizarDesdeDispositivo};
+    window.AgroJornada = {sinAsignacion, hayBorrador: qr => borradores.has(qr) || operacionesEnCurso.has(qr), usarCatalogo, identificar, buscar, gruposBin, capturarBin};
     document.addEventListener('DOMContentLoaded', () => {
         if (!window.PlazoAgro?.vigente()) return;
         document.addEventListener('agro-bloqueo', () => {
@@ -1029,7 +1108,7 @@
         inicializada.then(async () => {
             if (cambioEnCurso || !PlazoAgro.vigente()) return;
             if (!navigator.onLine) { await asegurarRecursos(true); await automatico(); return; }
-            try { await Promise.all([asegurarRecursos(false), actualizarDatosAutomatica()]); if ((await todos()).some(p => p.propietario === propietario)) await automatico(); }
+            try { await Promise.all([asegurarRecursos(false), actualizarDatosAutomatica()]); await automatico(); }
             catch (error) {
                 diagnostico(error.message);
                 if ((await todos()).some(p => p.propietario === propietario && !tieneAcuse(p))) {
@@ -1077,12 +1156,14 @@
             const identidad = document.getElementById('id_trabajador_qr').value;
             const instante = new Date().toISOString();
             validando = true;
+            botonActual.setAttribute('aria-busy', 'true');
+            botonActual.classList.add('en-proceso');
             try {
                 if (!await validarSeleccion(identidad) || botonActual.disabled) return;
-            } finally { validando = false; }
-            if (cierreLocalEnCurso) {
-                evento.preventDefault(); evento.stopImmediatePropagation();
-                avisar('Espera a que termine el cierre de la jornada.', 'aviso', 'Finalizando jornada. Espera un momento.'); return;
+            } finally {
+                validando = false;
+                botonActual.removeAttribute('aria-busy');
+                botonActual.classList.remove('en-proceso');
             }
             const captura = instante;
             const anterior = borradores.get(datosOnline[selector.value]?.qr_uuid || selector.value);
@@ -1140,30 +1221,39 @@
                     }
                     boton.disabled = true;
                 };
-                if (navigator.onLine) {
+                // Una captura firmada durante el vaciado se conserva en la misma cola.
+                // No competir con el UUID en curso ni esperar al último acuse para liberar la ficha.
+                if (navigator.onLine && !sincronizando) {
                     // Guardar antes de enviar permite recuperar incluso un cierre durante la petición.
                     await encolar(entrega, contexto); encolada = true;
                     reiniciar();
-                    document.getElementById('mensajeQR').textContent = 'Registrando entrega…';
-                    avisar('Registrando entrega…');
+                    document.getElementById('mensajeQR').textContent = '';
                     try { await comprobarSesion(); await enviar(entrega); recibida = true; }
                     catch (error) { fallo = error; }
                 }
                 if (!recibida) {
-                    if (!encolada) await encolar(entrega, contexto);
+                    if (!encolada) await guardarPendiente(entrega, contexto);
                     notificarCola();
                     reiniciar();
+                    if (fallo?.red) conexionIncierta = true;
                     if (fallo) await conservarError(entrega, fallo);
                     if (fallo) await revisarSesionRechazada(fallo);
-                    avisar(fallo ? fallo.message + ' Entrega conservada como pendiente; no la registres otra vez.' : 'Entrega guardada en este dispositivo: 1 capacho. Pendiente de conexión.', undefined, null, entrega.uuid);
-                    document.dispatchEvent(new CustomEvent(fallo && !fallo.red && fallo.http < 500 ? 'cosecha-rechazada' : 'cosecha-lista-siguiente'));
-                    if (fallo && !fallo.red && fallo.http < 500) mostrarRechazo(fallo, item.qr);
+                    const rechazo = fallo && !fallo.red && fallo.http >= 400 && fallo.http < 500;
+                    document.dispatchEvent(new CustomEvent(rechazo ? 'cosecha-rechazada' : 'cosecha-lista-siguiente'));
+                    if (rechazo) mostrarRechazo(fallo, item.qr);
+                    else {
+                        const texto = fallo ? 'Entrega guardada en el dispositivo, pendiente de confirmación. No la registres otra vez.' :
+                            (navigator.onLine ? 'Entrega guardada en este dispositivo, pendiente de sincronización.' :
+                                'Entrega guardada sin conexión, pendiente de sincronización.');
+                        avisar(texto, 'aviso', texto, entrega.uuid);
+                    }
                     if (fallo && (fallo.red || fallo.http >= 500)) programarReintento();
                 } else {
                     reiniciar();
                     confirmado(entrega);
-                    avisar('Entrega confirmada por el servidor · 1 capacho.', 'exito', null, entrega.uuid);
-                    await finalizarConfirmada(entrega);
+                    const limpia = await finalizarConfirmada(entrega);
+                    avisar(limpia ? 'Entrega confirmada por el servidor · 1 capacho.' : 'Entrega confirmada. Falta actualizar el almacenamiento local.',
+                        limpia ? 'exito' : 'aviso', null, entrega.uuid);
                     document.dispatchEvent(new CustomEvent('cosecha-lista-siguiente'));
                 }
                 await estadoUI();
@@ -1186,6 +1276,7 @@
             if (cambioEnCurso) return;
             if (requiereRevision) { await automatico(); return; }
             const recuperada = desconectada;
+            conexionIncierta = true; actualizarConexion(recuperada);
             desconectada = false; catalogo();
             if (recuperada) { ultimaActualizacion = 0; await asegurarRecursos(false, true); await actualizarDatosAutomatica(); }
             await automatico();
@@ -1204,7 +1295,16 @@
         window.addEventListener('pageshow', () => { estadoUI().catch(() => {}); actualizarDatosAutomatica(); });
         document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) actualizarDatosAutomatica().then(automatico); });
         document.addEventListener('cosecha-lista-siguiente', () => { if (navigator.onLine) setTimeout(() => actualizarDatosAutomatica(false).then(automatico), 0); });
-        if (canalCola) canalCola.onmessage = () => inicializada.then(estadoUI).catch(error => diagnostico(error.message));
+        if (canalCola) {
+            let refresco;
+            canalCola.onmessage = () => {
+                if (refresco) return;
+                refresco = setTimeout(() => {
+                    refresco = null;
+                    inicializada.then(estadoUI).catch(error => diagnostico(error.message));
+                }, 250);
+            };
+        }
         setInterval(() => { if (!requiereRevision && !document.hidden) revisarDia(); if (!vigente() && !selector.value) catalogo(); estadoUI().catch(() => {}); }, 30000);
         const cuenta = document.createElement('p'); cuenta.className = 'small text-warning fw-semibold'; cuenta.setAttribute('role', 'status');
         cuenta.id = 'cuentaEntrega'; (document.getElementById('resumenHuerto') || selector.parentElement).append(cuenta);

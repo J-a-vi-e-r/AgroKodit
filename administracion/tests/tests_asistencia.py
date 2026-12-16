@@ -19,6 +19,18 @@ class AsistenciaTests(TestCase):
         self.hoy = timezone.localdate()
         self.fecha = self.hoy.isoformat()
 
+    def test_correcciones_del_mismo_estado_en_un_lote(self):
+        from pymongo.collection import Collection
+        from ..models import Asistencia
+
+        self.assertEqual(self.client.post(self.url, self.formulario()).status_code, 302)
+        datos = self.formulario()
+        datos.update(dict.fromkeys(self.campos, "A"))
+        with patch.object(Collection, "update_many", autospec=True, side_effect=Collection.update_many) as cambios:
+            self.assertEqual(self.client.post(self.url, datos).status_code, 302)
+        self.assertEqual(Asistencia.objects.filter(estado="A", responsable=self.jefe).count(), 2)
+        self.assertEqual(cambios.call_count, 1)
+
     def formulario(self):
         contexto = self.client.get(self.url).context
         self.campos = [fila["campo"] for fila in contexto["filas"] if fila["editable"]]
@@ -140,7 +152,7 @@ class AsistenciaTests(TestCase):
         datos[self.campos[0]] = "A"
         self.assertEqual(self.client.post(self.url, datos).status_code, 302)
         self.assertContains(self.client.get(self.url), "Ausente con producción")
-        final = cerrar_jornada(usuario=self.usuario, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
+        final = cerrar_jornada(usuario=self.jefe, cuadrilla_id=self.cuadrilla.pk, confirmado=True)
         self.assertEqual(resumen_jornada(final)["reparto"], antes)
         self.assertEqual(Asistencia.objects.filter(estado="A").count(), 1)
         self.assertNotContains(self.client.get(self.url), "Guardar asistencia")

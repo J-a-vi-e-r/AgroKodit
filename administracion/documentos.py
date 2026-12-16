@@ -13,13 +13,15 @@ from django.utils.dateparse import parse_datetime
 
 from . import asistencia, estadisticas, observaciones, reportes_jornada, trazabilidad
 from .integridad import obtener_geografico
-from .models import (Predio, Huerto, Cuartel, Asistencia, BinCuadrilla, Cuadrilla, JornadaCuadrilla, ObservacionJornada,
-                     RegistroCosecha, ReporteJornada, TrazabilidadCosecha)
+from .models import (Predio, Huerto, Cuartel, Asistencia, Cuadrilla, JornadaCuadrilla, ObservacionJornada,
+                     ReporteJornada, TrazabilidadCosecha)
 from .panel_jefe import cuadrillas_del_jefe
 from .permisos import es_administrador_lectura, es_jefe_cuadrilla, es_planillera
 from .qr_views import temporero
+from .responsables import nombres_cuentas
 from .services import identificador_offline
-from .servicios_cuadrillas import cuadrillas_asignadas, resumen_jornada, trabajadores_de_aportes
+from .servicios_cuadrillas import (cargar_operaciones_jornadas, cuadrillas_asignadas,
+                                   resumen_jornada, trabajadores_de_aportes)
 from .templatetags.presentacion import cantidad_cl, moneda_cl, unidad_cosecha
 
 ADMIN = 'Administración'
@@ -148,10 +150,12 @@ def _diario(doc, cantidades):
 
 
 def _personal(doc, persona, inicio, fin):
-    datos = estadisticas.produccion('personal', persona, inicio, fin, incluir_tarifa=True)
+    grupos = {}
+    datos = estadisticas.produccion('personal', persona, inicio, fin, incluir_tarifa=True,
+                                     incluir_ubicacion=False, grupos_leidos=grupos)
     detalle = doc['modalidad'] == 'detallado'
     marcas = defaultdict(list)
-    for marca in estadisticas.marcas(persona, inicio, fin, timezone.localdate()):
+    for marca in estadisticas.marcas(persona, inicio, fin, timezone.localdate(), grupos_leidos=grupos):
         marcas[marca['fecha']].append(ESTADOS[marca['estado']] + ' · ' + marca['grupo'])
     cantidades, aportes = defaultdict(Counter), defaultdict(list)
     individuales, asistencia_dias = [], []
@@ -222,17 +226,8 @@ def _jornadas(grupo, inicio, fin, detalle):
     jornadas = list(JornadaCuadrilla.objects.filter(cuadrilla=grupo, fecha__range=(inicio, fin)).order_by('fecha'))
     informes = ReporteJornada.objects.in_bulk([j.pk for j in jornadas if j.cerrada_en])
     ids = [j.pk for j in jornadas if j.pk not in informes]
-    registros, bines = defaultdict(list), defaultdict(list)
+    registros, bines, personas = cargar_operaciones_jornadas(ids, con_personas=detalle)
     autores, lugares = {}, {}
-    personas = {}
-    if ids:
-        filas = list(RegistroCosecha.objects.filter(jornada_cuadrilla_id__in=ids))
-        if detalle:
-            personas = trabajadores_de_aportes({r.trabajador_id for r in filas})
-        for r in filas:
-            registros[r.jornada_cuadrilla_id].append(r)
-        for b in BinCuadrilla.objects.filter(jornada_id__in=ids).order_by('registrada_en'):
-            bines[b.jornada_id].append(b)
     cerradas = {}
     for j in jornadas:
         if j.pk in informes:
@@ -347,7 +342,9 @@ def _grupo(doc, usuario, grupo, inicio, fin):
     distribucion = defaultdict(Counter)
     nombres = {}
     parcial = False
+    hay_individual = False
     for j, datos in _jornadas(grupo, inicio, fin, detalle):
+        hay_individual |= datos['modalidad'] == 'INDIVIDUAL'
         dia = j.fecha.strftime('%d/%m')
         jornadas[j.fecha] = j
         colectivo = datos['modalidad'] == 'COLECTIVO_BIN'
@@ -355,8 +352,13 @@ def _grupo(doc, usuario, grupo, inicio, fin):
         lugares = set()
         nombre = datos.get('cuadrilla', {}).get('nombre', '')
         if planilla and j.cerrada_en and j.cerrada_por_id != usuario.pk:
+            datos = dict(datos, entregas=list(datos['entregas']), bines=list(datos['bines']))
+        if planilla and j.cerrada_en and j.cerrada_por_id != usuario.pk and not any(
+                str(f.get('planillera_id')) == propio for filas in (datos['entregas'], datos['bines']) for f in filas):
             continue
         cierre = (datos.get('responsable') or _autor(j.cerrada_por_id)) if j.cerrada_en else '—'
+        if j.cerrada_en:
+            cierre += ' · ' + datos.get('rol_cierre', 'Planillera/o' if datos.get('responsable_id') else 'Rol no acreditado') + ' · ' + timezone.localtime(j.cerrada_en).strftime('%H:%M:%S')
         filas = datos['entregas']
         for f in cronologia(filas, 'capturada_en') if detalle else filas:
             if planilla and str(f.get('planillera_id')) != propio:
@@ -370,7 +372,9 @@ def _grupo(doc, usuario, grupo, inicio, fin):
                 continue
             fila = [dia + '  ' + _hora(f.get('capturada_en')), f['nombre'], _cantidad(f['cantidad'], unidad)]
             if admin:
-                fila += ['Aporte' if colectivo else moneda_cl(f['tarifa']), _autor(f.get('planillera_id'))]
+                fila += ['Aporte' if colectivo else moneda_cl(f['tarifa']), f.get('planillera_id')]
+            elif not planilla:
+                fila.append(f.get('planillera_id'))
             entregas.append(fila)
         filas = datos['bines']
         for b in cronologia(filas, 'registrada_en') if detalle else filas:
@@ -383,7 +387,9 @@ def _grupo(doc, usuario, grupo, inicio, fin):
                 continue
             fila = [dia + '  ' + _hora(b['registrada_en']), _lugar(b.get('ubicacion'))]
             if admin:
-                fila += [moneda_cl(b['tarifa']) if colectivo else 'Operativo', _autor(b.get('planillera_id'))]
+                fila += [moneda_cl(b['tarifa']) if colectivo else 'Operativo', b.get('planillera_id')]
+            elif not planilla:
+                fila.append(b.get('planillera_id'))
             bines.append(fila)
         lugar = descripcion(lugares, datos.get('ubicacion_al_cierre') if j.cerrada_en else None)
         estados.append((dia, estado, (nombre + ' · ' if nombre else '') + lugar, cierre))
@@ -416,7 +422,8 @@ def _grupo(doc, usuario, grupo, inicio, fin):
                     doc['graficos'].append((unidad_cosecha(unidad, 2).capitalize() + ' por participante',
                                              [(nombres[k], v) for k, v in totales.most_common()]))
         doc['contexto'].append(f'Bines completados · {n_bines}')
-        doc['contexto'].append('Las ganancias individuales se confirman por entrega, incluso con la jornada abierta.')
+        if hay_individual:
+            doc['contexto'].append('Las ganancias individuales se confirman por entrega, incluso con la jornada abierta.')
         doc['indicadores'][1:] = [(k, moneda_cl(importes[k]) if k in importes else '—')
                                   for k in ('Confirmadas', 'Provisionales')]
         doc['tablas'].append(('Resultados por participante', ('Día', 'Participante', 'Tipo', 'Jornada', 'Importe'),
@@ -435,12 +442,23 @@ def _grupo(doc, usuario, grupo, inicio, fin):
         doc['contexto'].append(f'Jornadas cerradas · {sum(e[1] == "Cerrada" for e in estados)} de {len(estados)}')
     else:
         doc['tablas'].append(('Jornadas', ('Día', 'Estado', 'Ubicación histórica', 'Cerró'), (11, 18, 45, 26), estados, ()))
-    extra = ['Tarifa', 'Registró'] if admin else []
+    if detalle and not planilla:
+        cuentas = nombres_cuentas(fila[-1] for filas in (entregas, bines) for fila in filas)
+        repetidos = Counter(cuentas.values())
+        for filas in (entregas, bines):
+            for fila in filas:
+                clave = fila[-1]
+                persona = cuentas.get(str(clave))
+                fila[-1] = _autor(clave) if admin else 'Sin nombre acreditado'
+                if persona:
+                    sufijo = ' · ' + str(clave)[-8:] if admin and repetidos[persona] > 1 else ''
+                    fila[-1] = f'{persona} · {PLANILLA}{sufijo}'
+    extra = ['Tarifa', 'Registró'] if admin else ([] if planilla else ['Registró'])
     doc['tablas'].extend([
         ('Detalle de entregas', ['Día y hora', 'Trabajador', 'Cantidad'] + extra,
-         [19, 26, 19, 15, 21] if admin else [24, 49, 27], entregas, (2, 3)),
+         [19, 26, 19, 15, 21] if admin else ([24, 49, 27] if planilla else [19, 31, 20, 30]), entregas, (2, 3) if admin else (2,)),
         ('Bines completados', ['Día y hora', 'Ubicación de captura'] + extra,
-         [19, 43, 16, 22] if admin else [25, 75], bines, (2,))])
+         [19, 43, 16, 22] if admin else ([25, 75] if planilla else [20, 50, 30]), bines, (2,) if admin else ())])
     if not detalle and por_dia:
         doc['tablas'].append(('Bines por jornada', ('Día', 'Completados'), (50, 50), list(por_dia.items()), (1,)))
     if not n_entregas and not n_bines:

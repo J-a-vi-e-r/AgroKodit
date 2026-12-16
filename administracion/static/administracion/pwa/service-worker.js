@@ -1,22 +1,22 @@
-// AgroKODIT PWA v41: invalidación de sesión entre pestañas y conservación al cambiar de cuenta.
-const CACHE_PUBLICA = 'agrokodit-publica-v41';
+// AgroKODIT PWA v46: respuesta visual de acciones y consultas.
+const CACHE_PUBLICA = 'agrokodit-publica-v46';
 const BASE = new URL(self.registration.scope);
 const publica = new URL('pwa/entregas/', BASE).href;
 const publicaQR = new URL('pwa/mi-qr/', BASE).href;
 const preferencia = new URL('pwa/preferencia-publica/', BASE).href;
 const recursos = [
     'css/identidad.css', 'css/estilos.css', 'css/movil.css', 'css/planillera.css', 'css/tema.css', 'css/perfiles.css', 'js/tema.js', 'js/navegacion.js', 'js/planillera.js', 'js/lector_qr.js', 'js/formato_rut.js',
-    'js/envios_creacion.js', 'js/cuadrillas.js', 'js/jornada_offline.js', 'js/reportes_jornada.js', 'js/sesion.js', 'js/plazo.js',
+    'js/envios_creacion.js', 'js/cuadrillas.js', 'js/jornada_offline.js', 'js/bines.js', 'js/sesion.js', 'js/plazo.js',
     'js/interfaz_movil.js', 'js/mi_qr.js', 'vendor/jsQR.js', 'pwa/registro.js',
 ].map(ruta => new URL('static/administracion/' + ruta +
-    (['js/jornada_offline.js','js/plazo.js','js/lector_qr.js'].includes(ruta) ? '?v=r2' : ['js/planillera.js','js/reportes_jornada.js','css/planillera.css','js/lector_qr.js'].includes(ruta) ? '?v=r11' : ruta === 'css/identidad.css' ? '?v=identidad-1' : ruta === 'js/cuadrillas.js' ? '?v=campo-1' : ruta === 'js/envios_creacion.js' ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-6' : ruta === 'js/mi_qr.js' ? '?v=qr-r2' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-3' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ['css/tema.css','css/estilos.css','css/movil.css'].includes(ruta) ? '?v=tema-neutro-2' : ruta === 'js/navegacion.js' ? '?v=campo-1' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
+    (ruta === 'js/interfaz_movil.js' ? '?v=foco-1' : ruta === 'js/jornada_offline.js' ? '?v=entregas-3' : ruta === 'js/plazo.js' ? '?v=salida-1' : ruta === 'js/lector_qr.js' ? '?v=r2' : ['js/planillera.js','css/planillera.css','js/lector_qr.js'].includes(ruta) ? '?v=r11' : ruta === 'css/identidad.css' ? '?v=identidad-1' : ['js/cuadrillas.js','js/bines.js'].includes(ruta) ? '?v=bin-1' : ruta === 'js/envios_creacion.js' ? '?v=creacion-1' : ruta === 'js/sesion.js' ? '?v=sesion-7' : ruta === 'js/mi_qr.js' ? '?v=qr-r2' : ruta === 'pwa/registro.js' ? '?v=arranque-1' : ruta === 'css/perfiles.css' ? '?v=perfiles-3' : ruta === 'js/formato_rut.js' ? '?v=busqueda-2' : ['css/tema.css','css/estilos.css','css/movil.css'].includes(ruta) ? '?v=tema-neutro-2' : ruta === 'js/navegacion.js' ? '?v=campo-2' : ruta === 'js/tema.js' ? '?v=tema-1' : ''), BASE).href);
 recursos.push(publica,
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js',
     'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css',
     'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6',
     'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/fonts/bootstrap-icons.woff?dd67030699838ea613ee6dbda90effa6');
-const recursosQR = recursos.filter(url => !/css\/planillera\.css|js\/(planillera|lector_qr|cuadrillas|jornada_offline|formato_rut|reportes_jornada)\.js|vendor\/jsQR\.js|pwa\/entregas\//.test(url));
+const recursosQR = recursos.filter(url => !/css\/planillera\.css|js\/(planillera|lector_qr|cuadrillas|jornada_offline|formato_rut|bines)\.js|vendor\/jsQR\.js|pwa\/entregas\//.test(url));
 recursosQR.push(publicaQR, new URL('static/administracion/vendor/qrcode.js', BASE).href);
 const permitidos = new Set([...recursos, ...recursosQR]);
 const preparaciones = new Map();

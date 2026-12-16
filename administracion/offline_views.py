@@ -5,7 +5,9 @@ import logging
 import hashlib
 from datetime import timedelta
 
+from django.contrib.auth.models import User
 from django.core import signing
+from django.db.models import Prefetch
 from django.utils.crypto import salted_hmac, constant_time_compare
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse, JsonResponse
@@ -18,10 +20,10 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .control_entregas import intervalo_minimo
 from .forms import RegistroCosechaForm, trabajadores_cosecha, cuarteles_autorizados
-from .models import RegistroCosecha
+from .models import RegistroCosecha, JornadaCuadrilla
 from .permisos import es_planillera
-from .services import registrar_cosecha, identificador_offline
-from .servicios_cuadrillas import miembro_actual, disponibilidad, motivo_cierre, cuadrillas_asignadas
+from .services import registrar_cosecha, identificador_offline, trabajador_para_entrega
+from .servicios_cuadrillas import control_bin, registrar_bin, asignaciones_lote, obtener_jornada, motivo_cierre, cuadrillas_asignadas
 from .qr_views import clave_rut_busqueda
 
 SAL = 'agrokodit.jornada.v1'
@@ -41,12 +43,8 @@ def _control(datos, qr, sal):
     return salted_hmac('agrokodit.condiciones.v1', valor, algorithm='sha256').hexdigest()
 
 
-def asignacion(trabajador, usuario, fecha=None):
+def _condiciones(trabajador, miembro, jornada):
     cuartel = trabajador.cuartel_asignado
-    try:
-        miembro, jornada = disponibilidad(usuario, trabajador, fecha)
-    except PermissionDenied:
-        return None
     huerto = cuartel.huerto
     if jornada and jornada.cerrada_en:
         return None
@@ -102,20 +100,31 @@ def preparar(request):
         sal_busqueda = uuid.uuid4().hex
     trabajadores = []
     diagnostico = {'autorizados': 0, 'descargados': 0, 'sin_cuartel': 0, 'otra_unidad_o_modalidad': 0, 'configuracion_invalida': 0}
-    for trabajador in trabajadores_cosecha(request.user):
-        diagnostico['autorizados'] += 1
-        datos = asignacion(trabajador, request.user)
-        if datos is None:
-            if not trabajador.cuartel_asignado_id:
-                diagnostico['sin_cuartel'] += 1
-            else:
-                miembro = miembro_actual(trabajador)
-                if trabajador.cuartel_asignado.huerto.tipo_unidad not in ('CAPACHO', 'BIN'):
-                    diagnostico['otra_unidad_o_modalidad'] += 1
-                else:
-                    diagnostico['configuracion_invalida'] += 1
+    fecha = timezone.localdate(ahora)
+    cuadrillas = list(cuadrillas_asignadas(request.user).prefetch_related('cuartel__huerto__predio'))
+    cuarteles = cuarteles_autorizados(request.user, cuadrillas)
+    candidatos = list(trabajadores_cosecha(request.user).prefetch_related(
+        Prefetch('usuario', queryset=User.objects.only('pk', 'first_name', 'last_name', 'is_active')),
+        'cuartel_asignado__huerto__predio',
+    ))
+    asignaciones = asignaciones_lote(candidatos, fecha)
+    for trabajador in candidatos:
+        miembro, jornada = asignaciones.get(trabajador.pk, (None, None))
+        if not trabajador.usuario.is_active:
             continue
-        miembro = miembro_actual(trabajador)
+        if miembro and (miembro.cuadrilla.planillera_id != request.user.pk or
+                        miembro.cuadrilla.cuartel_id != trabajador.cuartel_asignado_id):
+            continue
+        if trabajador.cuartel_asignado_id not in cuarteles:
+            continue
+        diagnostico['autorizados'] += 1
+        datos = _condiciones(trabajador, miembro, jornada)
+        if datos is None:
+            if trabajador.cuartel_asignado.huerto.tipo_unidad not in ('CAPACHO', 'BIN'):
+                diagnostico['otra_unidad_o_modalidad'] += 1
+            else:
+                diagnostico['configuracion_invalida'] += 1
+            continue
         datos['control'] = _control(datos, str(trabajador.qr_uuid), sal_busqueda)
         del datos['tarifa'], datos['tarifa_bin']
         trabajadores.append(dict(datos, qr=str(trabajador.qr_uuid),
@@ -130,14 +139,24 @@ def preparar(request):
         # Huella por jornada para buscar el RUT completo sin descargarlo como texto.
         trabajadores[-1]['rut_busqueda'] = hashlib.sha256(
             (sal_busqueda + ':' + clave_rut_busqueda(trabajador.pk)).encode('utf-8')).hexdigest()
-    grupos = [{'id': str(g.pk), 'nombre': g.nombre, 'cuartel_id': identificador_offline(g.cuartel_id),
-               'cuartel': g.cuartel.nombre, 'huerto': g.cuartel.huerto.nombre,
-               'modalidad': g.modalidad_pago} for g in cuadrillas_asignadas(request.user)]
+    jornadas = {j.cuadrilla_id: j for j in JornadaCuadrilla.objects.filter(
+        fecha=fecha, cuadrilla_id__in=[g.pk for g in cuadrillas])}
+    grupos = []
+    for g in cuadrillas:
+        j = jornadas.get(g.pk)
+        modalidad = j.modalidad_pago if j else g.modalidad_pago
+        huerto = g.cuartel.huerto
+        valido = not (j and j.cerrada_en) and huerto.tarifa_pago >= 0 and (
+            modalidad == 'INDIVIDUAL' or huerto.tipo_unidad == 'BIN')
+        grupos.append(dict(id=str(g.pk), nombre=g.nombre, cuartel_id=identificador_offline(g.cuartel_id),
+                           cuartel=g.cuartel.nombre, huerto=huerto.nombre, predio=huerto.predio.nombre,
+                           modalidad=modalidad, cerrada=bool(j and j.cerrada_en),
+                           control_bin=control_bin(g, modalidad, sal_busqueda) if valido else None))
     paquete = {'version': 2, 'propietario': str(request.user.trabajador.qr_uuid),
-               'fecha_operativa': timezone.localdate(ahora).isoformat(), 'desde': ahora.isoformat(), 'hasta': hasta.isoformat(),
+               'fecha_operativa': fecha.isoformat(), 'desde': ahora.isoformat(), 'hasta': hasta.isoformat(),
                'intervalo': intervalo_minimo(), 'trabajadores': trabajadores, 'cuadrillas': grupos,
                'busqueda_sal': sal_busqueda, 'regla_autorizacion': 2,
-               'cuarteles_autorizados': sorted(identificador_offline(pk) for pk in cuarteles_autorizados(request.user))}
+               'cuarteles_autorizados': sorted(identificador_offline(pk) for pk in cuarteles)}
     # No renovar la sesión en cada actualización automática de datos.
     if request.session.get('preparar_jornada'):
         request.session['preparar_jornada'] = False
@@ -152,9 +171,9 @@ def preparar(request):
     iguales = isinstance(anterior, dict) and all(anterior.get(campo) == paquete[campo] for campo in campos_catalogo)
     # El orden natural de MongoDB no representa un cambio de autorización.
     if iguales:
-        iguales = all(isinstance(anterior.get(campo), list) and
+        iguales = all(anterior.get(campo) == paquete[campo] or (isinstance(anterior.get(campo), list) and
                       sorted(json.dumps(item, sort_keys=True) for item in anterior[campo]) ==
-                      sorted(json.dumps(item, sort_keys=True) for item in paquete[campo])
+                      sorted(json.dumps(item, sort_keys=True) for item in paquete[campo]))
                       for campo in ('trabajadores', 'cuadrillas'))
     if iguales:
         return JsonResponse({'sin_cambios': True, 'propietario': paquete['propietario'], 'hasta': paquete['hasta']})
@@ -172,16 +191,29 @@ def sincronizar(request):
         if len(request.body) > 2000000:
             raise ValidationError('La entrega supera el tamaño permitido.')
         datos = json.loads(request.body)
-        if not isinstance(datos, dict) or any(not isinstance(datos.get(campo), str) for campo in ('firma', 'uuid', 'qr', 'fecha')):
+        if not isinstance(datos, dict) or any(not isinstance(datos.get(campo), str) for campo in ('firma', 'uuid', 'fecha')):
             raise ValidationError('Faltan los identificadores, la firma o la fecha de la entrega.')
         paquete = signing.loads(datos['firma'], salt=SAL)
         if paquete['propietario'] != str(request.user.trabajador.qr_uuid):
             raise PermissionDenied
         clave = uuid.UUID(datos['uuid'])
-        qr = uuid.UUID(datos['qr'])
         momento = parse_datetime(datos['fecha'])
         if momento is None or timezone.is_naive(momento) or isinstance(datos.get('cantidad'), bool) or datos.get('cantidad') != 1:
             raise ValidationError('La entrega debe contener fecha con zona horaria y exactamente 1 capacho.')
+        if datos.get('tipo') == 'bin':
+            grupo = next((g for g in paquete['cuadrillas'] if g['id'] == datos.get('cuadrilla')), None)
+            if not grupo or not grupo.get('control_bin'):
+                raise PermissionDenied
+            dia = timezone.localdate(momento).isoformat()
+            if (dia != paquete.get('fecha_operativa') or momento > timezone.now() + timedelta(seconds=60)
+                    or not parse_datetime(paquete['desde']) <= momento <= parse_datetime(paquete['hasta'])):
+                raise ValidationError('La hora del bin no pertenece a la jornada preparada.')
+            bin_, creado = registrar_bin(usuario=request.user, cuadrilla_id=grupo['id'], entrega_uuid=clave,
+                captura=momento, fecha_operativa=dia, control=(grupo['control_bin'], paquete['busqueda_sal']))
+            return JsonResponse({'confirmado': str(bin_.pk), 'creado': creado})
+        if datos.get('tipo', 'entrega') != 'entrega' or not isinstance(datos.get('qr'), str):
+            raise ValidationError('Operación sin identificar.')
+        qr = uuid.UUID(datos['qr'])
         original = next((item for item in paquete['trabajadores'] if item['qr'] == str(qr)), None)
         if not original:
             raise PermissionDenied
@@ -196,12 +228,19 @@ def sincronizar(request):
             from .trazabilidad import confirmar
             confirmar(anterior)
             return JsonResponse({'confirmado': str(clave), 'creado': False})
-        trabajador = trabajadores_cosecha(request.user).filter(qr_uuid=qr).first()
-        actual = asignacion(trabajador, request.user, fecha=timezone.localdate(momento)) if trabajador else None
+        try:
+            trabajador, miembro = trabajador_para_entrega(request.user, qr, con_ubicacion=True)
+        except PermissionDenied:
+            trabajador, miembro = None, None
+        if trabajador and not trabajador.cuartel_asignado_id:
+            trabajador = None
+        # Usar solo la membresía autorizada de esta lectura. El servicio vuelve
+        # a validar la asignación antes de guardar.
+        jornada = obtener_jornada(miembro.cuadrilla, timezone.localdate(momento)) if miembro else None
+        actual = _condiciones(trabajador, miembro, jornada) if trabajador else None
         comparables = ('cuartel_id', 'huerto_id', 'unidad', 'cuadrilla')
         condiciones = False
         if trabajador and not actual and original.get('cuadrilla'):
-            miembro, jornada = disponibilidad(request.user, trabajador, timezone.localdate(momento))
             if miembro and str(miembro.cuadrilla_id) == original['cuadrilla'] and motivo_cierre(jornada):
                 return JsonResponse({'error': motivo_cierre(jornada) + ' El pendiente se conserva para revisión.',
                                      'conflicto': True, 'codigo': 'jornada_cerrada',

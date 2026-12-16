@@ -23,11 +23,20 @@
     document.getElementById('cancelarNota').onclick = () => {
         if (sucio() && !confirm('¿Descartar los cambios sin guardar?')) return;
         form.reset();
+        contar();
         form.hidden = true;
         lectura.hidden = abrir.hidden = false;
         estado.textContent = '';
         abrir.focus();
     };
+    document.addEventListener('agro-antes-salir', evento => {
+        if (enviando || (sucio() && !confirm('¿Descartar la observación sin guardar y cerrar sesión?'))) {
+            evento.preventDefault();
+            estado.focus();
+            return;
+        }
+        campo.value = campo.defaultValue;
+    });
     window.addEventListener('beforeunload', e => {
         if (sucio() || enviando) {
             e.preventDefault();
@@ -44,7 +53,8 @@
         enviando = true;
         campo.readOnly = true;
         form.querySelectorAll('button').forEach(b => b.disabled = true);
-        estado.textContent = 'Guardando…';
+        estado.classList.add('en-proceso');
+        estado.textContent = accion === 'retirar' ? 'Retirando observación…' : 'Guardando observación…';
         try {
             const r = await fetch(form.action, { method: 'POST', body: datos, cache: 'no-store', redirect: 'error' });
             const resultado = await r.json();
@@ -52,30 +62,30 @@
                 estado.textContent = resultado.error || 'Revisa la jornada antes de reintentar.';
                 return;
             }
-            form.reset();
-            const url = new URL(location.href);
-            url.searchParams.set('cuadrilla', form.dataset.grupo);
-            url.searchParams.set('fecha', datos.get('fecha'));
-            url.searchParams.set('seccion', 'resumen');
-            url.hash = 'observacion';
-            try { sessionStorage.setItem('avisoNota', url.href + '|' + accion); } catch {}
-            history.replaceState(history.state, '', url);
-            location.reload();
+            // Aplicar la versión aceptada, incluso si el servidor normalizó el texto.
+            campo.value = campo.defaultValue = resultado.texto;
+            form.elements.version.value = resultado.version;
+            contar();
+            const texto = document.createElement('p'), cambio = document.createElement('p');
+            texto.style.whiteSpace = 'pre-line';
+            texto.textContent = resultado.texto || 'Sin observaciones.';
+            cambio.className = 'small text-muted';
+            cambio.textContent = [resultado.texto ? 'Último cambio' : 'Retirada',
+                resultado.nombre || 'Jefe de cuadrilla', resultado.momento].join(' · ');
+            lectura.replaceChildren(texto, cambio);
+            form.querySelector('[value="retirar"]').hidden = !resultado.texto;
+            abrir.lastChild.textContent = resultado.texto ? 'Editar observación' : 'Agregar observación';
+            form.hidden = true;
+            lectura.hidden = abrir.hidden = false;
+            estado.textContent = accion === 'retirar' ? 'Observación retirada.' : 'Observación guardada.';
+            estado.focus();
         } catch {
             estado.textContent = 'No se pudo confirmar el guardado. Comprueba la conexión y actualiza antes de reintentar.';
         } finally {
+            estado.classList.remove('en-proceso');
             enviando = false;
             campo.readOnly = false;
             form.querySelectorAll('button').forEach(b => b.disabled = false);
         }
     };
-    let aviso;
-    try {
-        aviso = sessionStorage.getItem('avisoNota');
-        sessionStorage.removeItem('avisoNota');
-    } catch {}
-    if (aviso?.startsWith(location.href + '|')) {
-        estado.textContent = aviso.endsWith('|retirar') ? 'Observación retirada.' : 'Observación guardada.';
-        estado.focus();
-    }
 })();

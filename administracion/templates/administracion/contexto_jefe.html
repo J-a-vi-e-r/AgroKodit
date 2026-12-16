@@ -1,0 +1,1 @@
+{% if cuadrilla_actual %}&amp;cuadrilla={{ cuadrilla_actual.pk }}&amp;fecha={{ fecha|date:'Y-m-d' }}{% elif grupo and fecha %}&amp;cuadrilla={{ grupo.pk }}&amp;fecha={{ fecha|date:'Y-m-d' }}{% elif jefe and request.GET.cuadrilla %}&amp;cuadrilla={{ request.GET.cuadrilla|urlencode }}&amp;fecha={{ request.GET.desde|urlencode }}{% endif %}

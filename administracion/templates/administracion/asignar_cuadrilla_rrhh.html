@@ -28,7 +28,7 @@
                 <a class="btn btn-outline-secondary agro-boton" href="{% url 'recursos_humanos' %}?asignacion=pendientes">Cancelar</a>
                 <button class="btn btn-success agro-boton flex-grow-1" type="submit" id="confirmarAsignacion" {% if not hay_cuadrillas %}disabled{% endif %}><span class="spinner-border spinner-border-sm me-2" id="cargaAsignacion" aria-hidden="true" hidden></span><span id="textoAsignacion">Confirmar asignación</span></button>
             </div>
-            <p class="small mt-2 mb-0" role="status" id="estadoAsignacion"></p>
+            <p class="visually-hidden" role="status" id="estadoAsignacion"></p>
         </form>
     </div></section>
     {% endif %}

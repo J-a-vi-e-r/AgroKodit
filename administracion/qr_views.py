@@ -3,6 +3,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import JsonResponse
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -14,11 +15,11 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from .forms import trabajadores_cosecha
+from .forms import cuarteles_autorizados, trabajadores_cosecha
 from .models import Trabajador
 from .permisos import (es_planillera, puede_gestionar_personal_lectura as puede_gestionar_personal,
                        es_administrador_lectura as es_administrador)
-from .servicios_cuadrillas import datos_modalidad, disponibilidad, motivo_cierre
+from .servicios_cuadrillas import asignaciones_lote, modalidad_asignada, motivo_cierre
 
 
 def clave_rut_busqueda(valor):
@@ -30,7 +31,7 @@ def texto_busqueda(valor):
     return ''.join(c for c in unicodedata.normalize('NFD', valor.casefold()) if not unicodedata.combining(c))
 
 
-def datos_identificacion(trabajador, miembro=None):
+def datos_identificacion(trabajador, miembro, jornada):
     cuartel = trabajador.cuartel_asignado
     huerto = cuartel.huerto if cuartel else None
     return {
@@ -43,8 +44,40 @@ def datos_identificacion(trabajador, miembro=None):
         'tipo_unidad': huerto.tipo_unidad if huerto else '',
         'cuadrilla_id': str(miembro.cuadrilla_id) if miembro else None,
         'cuartel_id': str(trabajador.cuartel_asignado_id),
-        **datos_modalidad(trabajador),
+        **(modalidad_asignada(miembro.cuadrilla, jornada) if miembro else {}),
     }
+
+
+def _temporeros():
+    return Trabajador.objects.filter(cargo__in=['Temporero/a', 'Temporero', 'TEMPORERO']).order_by('rut')
+
+
+def _identificar_lote(usuario, consulta, limite):
+    candidatos = list(consulta.filter(usuario__is_active=True, cuartel_asignado__isnull=False))
+    asignaciones = asignaciones_lote(candidatos)
+    cuarteles = cuarteles_autorizados(usuario) if len(asignaciones) < len(candidatos) else set()
+    disponibles, cierres = [], set()
+    for trabajador in candidatos:
+        miembro, jornada = asignaciones.get(trabajador.pk, (None, None))
+        if miembro:
+            grupo = miembro.cuadrilla
+            if grupo.planillera_id != usuario.pk or grupo.cuartel_id != trabajador.cuartel_asignado_id:
+                continue
+            if jornada and jornada.cerrada_en:
+                jornada.cuadrilla = grupo
+                cierres.add(motivo_cierre(jornada))
+                continue
+        elif trabajador.cuartel_asignado_id not in cuarteles:
+            continue
+        disponibles.append((trabajador, miembro, jornada))
+        if len(disponibles) == limite:
+            break
+    prefetch_related_objects(
+        [t for t, _, _ in disponibles],
+        Prefetch('usuario', queryset=User.objects.only('pk', 'first_name', 'last_name')),
+        'cuartel_asignado__huerto__predio',
+    )
+    return [datos_identificacion(*fila) for fila in disponibles], cierres
 
 
 @require_POST
@@ -58,44 +91,27 @@ def buscar(request):
         consulta = forms.CharField(min_length=2, max_length=80).clean(request.POST.get('consulta'))
     except ValidationError:
         return JsonResponse({'error': 'Escribe al menos dos letras del nombre o el RUT completo.'}, status=400)
-    encontrados = []
-    # Consultas separadas: no introducir JOIN incompatibles con Djongo.
-    autorizados = list(trabajadores_cosecha(request.user))
-    usuarios = {u.pk: u for u in User.objects.filter(pk__in=[t.usuario_id for t in autorizados])
-                .only('pk', 'first_name', 'last_name')}
-    palabras = texto_busqueda(consulta).split()
     rut = clave_rut_busqueda(consulta)
     es_rut = bool(re.fullmatch(r'[0-9]{1,8}[0-9K]', rut))
+    candidatos = _temporeros()
     coincide_nombre_ajeno = False
-    cierres = set()
-    for trabajador in autorizados:
-        usuario = usuarios.get(trabajador.usuario_id)
-        if usuario is None:
-            continue
-        nombre = texto_busqueda(usuario.get_full_name())
-        if not (rut == clave_rut_busqueda(trabajador.pk) if es_rut else all(palabra in nombre for palabra in palabras)):
-            continue
-        # Reutilizar el usuario consultado; no abrir una consulta por cada nombre.
-        trabajador.usuario = usuario
-        try:
-            miembro, jornada = disponibilidad(request.user, trabajador)
-        except PermissionDenied:
-            continue
-        if motivo := motivo_cierre(jornada):
-            cierres.add(motivo)
-            continue
-        encontrados.append(datos_identificacion(trabajador, miembro))
-        if es_rut or len(encontrados) == 20:
-            break
-    if not encontrados and not es_rut:
-        # Solo un indicador de existencia; nunca devolver perfiles o asignaciones ajenas.
-        permitidos = {t.pk for t in autorizados}
-        perfiles = list(Trabajador.objects.filter(cargo__in=['Temporero/a', 'Temporero', 'TEMPORERO'])
-                        .only('rut', 'usuario_id'))
-        nombres = {u.pk: u.get_full_name() for u in User.objects.filter(pk__in=[t.usuario_id for t in perfiles])
-                   .only('pk', 'first_name', 'last_name')}
-        coincide_nombre_ajeno = any(t.pk not in permitidos and all(p in texto_busqueda(nombres.get(t.usuario_id, ''))
-            for p in palabras) for t in perfiles)
+    if es_rut:
+        # Clave completa, incluidos ceros iniciales y DV. Admitir separadores históricos.
+        separador = r'[.\s-]*'
+        patron = '^' + separador + separador.join(rut) + separador + '$'
+        candidatos = candidatos.filter(pk__iregex=patron)
+    else:
+        palabras = texto_busqueda(consulta).split()
+        perfiles = candidatos.values_list('usuario_id', flat=True)
+        usuarios = User.objects.filter(pk__in=list(perfiles)).only('pk', 'first_name', 'last_name')
+        coincidencias = []
+        for persona in usuarios:
+            nombre = texto_busqueda(persona.get_full_name())
+            if all(palabra in nombre for palabra in palabras):
+                coincidencias.append(persona.pk)
+        coincide_nombre_ajeno = bool(coincidencias)
+        candidatos = candidatos.filter(usuario_id__in=coincidencias)
+    encontrados, cierres = _identificar_lote(request.user, candidatos, 1 if es_rut else 20)
     mensaje = ''
     if not encontrados:
         mensaje = (next(iter(cierres)) if len(cierres) == 1 else
@@ -157,16 +173,12 @@ def identificar(request):
         identificador = forms.UUIDField().clean(request.GET.get('identificador'))
     except ValidationError:
         return JsonResponse({'error': 'El QR no contiene un identificador válido.'}, status=400)
-    trabajador = trabajadores_cosecha(request.user).filter(qr_uuid=identificador).first()
-    try:
-        if trabajador is None:
-            raise PermissionDenied
-        miembro, jornada = disponibilidad(request.user, trabajador)
-        if motivo := motivo_cierre(jornada):
-            return JsonResponse({'error': motivo}, status=409)
-    except PermissionDenied:
+    filas, cierres = _identificar_lote(request.user, _temporeros().filter(qr_uuid=identificador), 1)
+    if cierres:
+        return JsonResponse({'error': next(iter(cierres))}, status=409)
+    if not filas:
         return JsonResponse({'error': 'Este trabajador no está autorizado para tu jornada. Revisa las asignaciones.'}, status=404)
-    return JsonResponse(datos_identificacion(trabajador, miembro))
+    return JsonResponse(filas[0])
 
 
 @login_required
